@@ -88,6 +88,29 @@ With the GitHub link on, the next publish tells the website the address and it s
 ORBIT itself still takes the orders from `Shop_Inbox`: keep ORBIT open with a shop page on one PC during working hours (orders are taken every minute; none are lost while it is closed — they wait in the list).
 
 
+## 2B · Customer accounts — sign-up with an e-mail code (gateway only)
+
+Customers can create an account on the shop. Settings → **Customer accounts**: *Optional* (guests can still order), *Required* (sign in to order) or *Off*; and new accounts *Active when verified* or *Approved in ORBIT*.
+
+**How sign-up is protected**
+1. The customer enters name, mobile (UAE 05x), e-mail, emirate, area, address and accepts the terms.
+2. The gateway checks the details, that the e-mail has no account yet and that the mobile number is not used by another account, then e-mails a **6-digit code** (valid 10 minutes; one new code per minute, 8 a day).
+3. The code is never stored — only a keyed hash, tied to the e-mail, its expiry time and a hash of the exact details it was sent for.
+4. The account is created only when the code is right (5 tries) **and** the details are the same as when the code was sent. Changing anything means a new code.
+5. With *Approved in ORBIT* the verified account waits in **Online Shop → 👥 Customers**. ORBIT has already compared it with the existing customers (same mobile / same e-mail / different name) — check, then **✓ Approve** (the customer gets an e-mail) or **⛔ Block**.
+6. Sign-in is also by a code to the registered e-mail — no passwords to forget or leak. The sign-in key lasts 30 days; blocking the account or "Sign out on all devices" ends it at once.
+7. Orders from a signed-in customer carry the verified e-mail and mobile; ORBIT links them to the same customer every time. The customer sees all their orders under **My account**.
+
+**Set-up (once, about 10 minutes)**
+1. Azure → App registrations → **ORBIT shop gateway** → API permissions → Add → Microsoft Graph → **Application permissions** → **Mail.Send** → Add → **Grant admin consent**.
+   *Tip for IT:* Mail.Send lets the app send as any mailbox. Limit it to the shop mailbox with an Exchange *application access policy* (`New-ApplicationAccessPolicy -AppId <client id> -PolicyScopeGroupId shop@… -AccessRight RestrictAccess`).
+2. Create (or choose) the mailbox that sends the codes, e.g. `shop@yourcompany.com` (a shared mailbox is fine, no licence needed).
+3. Cloudflare → Worker → Settings → Variables and Secrets:
+   * `SHOP_MAILBOX` = that address (Text)
+   * `SESSION_SECRET` = 32+ random characters (**Secret**). Make one with a password generator; never reuse the Azure secret. Changing it signs everybody out.
+4. Paste the new gateway code (`shop-gateway/orbit-shop-gateway.js`, version 1.1.0) → Deploy. Opening the Worker address now shows `"accounts": true`.
+5. ORBIT → Online Shop → 👥 Customers → **Create the missing shop lists** (adds `Shop_Accounts`, once). Then ⚙️ Settings → Customer accounts → choose the options → Save (publishes).
+
 ## 2 · Or: the Power Automate flow (Premium licence for the HTTP trigger)
 
 Create an **Instant cloud flow → "When an HTTP request is received"**.

@@ -55,16 +55,17 @@
   const printRoute = (list, set, drv) => printHtml('Route ' + drv, `<h2 style="margin:0">DELIVERY ROUTE · ${esc(uname(drv))}</h2><p>${dmy(list[0] && list[0].deliveryDate || today())} · ${list.length} stop(s)</p><table border="1" cellpadding="6" style="border-collapse:collapse;width:100%"><tr><th>#</th><th>Order</th><th style="text-align:left">Customer / address</th><th>Phone</th><th>Collect</th><th>Signature</th></tr>${list.map((o, i) => `<tr><td>${i + 1}</td><td>${esc(o.no)}</td><td>${esc(o.customer)}<br><small>${esc(addr(o).text)}</small></td><td>+${esc(o.phone)}</td><td style="text-align:right">${o.payMethod === 'cod' ? n2(o.total) : 'paid'}</td><td style="width:120px"></td></tr>`).join('')}</table><p>Cash to collect: <b>${n2(list.filter(o => o.payMethod === 'cod').reduce((s, o) => s + o.total, 0))}</b></p>`);
 
   /* =============== Distributions → Online Shop =============== */
-  screen('x_shop', { cat: 1, stock: 1, fin: 1 }, {
+  screen('x_shop', { cat: 1, stock: 1, fin: 1, acc: 1 }, {
     view(v, d) {
       const set = d.set || P.setFromRow(null), tab = v.tab || 'orders', os = d.orders || [];
       const head = H.head('🛍', 'Online shop', (set.shopName ? esc(set.shopName) + ' · ' : '') + 'Website orders · products · prices · coupons · publish', '#6d3fd9') + busy(d) + (d.missing ? '' : runLine())
-        + H.tabs('tab', [['orders', '🛒 Orders', os.filter(o => ['review', 'awaiting_payment', 'confirmed'].includes(o.status)).length], ['products', '🏷 Products'], ['cats', '🗂 Categories'], ['coupons', '🎟 Coupons'], ['promo', '📣 Offers & ads'], ['report', '📊 Report'], ['settings', '⚙️ Settings'], ['conn', d.set && d.set.connection === 'flow' ? '🔌 Connected' : '🔌 Website connection']], 'orders');
+        + H.tabs('tab', [['orders', '🛒 Orders', os.filter(o => ['review', 'awaiting_payment', 'confirmed'].includes(o.status)).length], ['products', '🏷 Products'], ['cats', '🗂 Categories'], ['coupons', '🎟 Coupons'], ['promo', '📣 Offers & ads'], ['acc', '👥 Customers', (d.accs || []).filter(a => a.status === 'pending').length], ['report', '📊 Report'], ['settings', '⚙️ Settings'], ['conn', d.set && d.set.connection === 'flow' ? '🔌 Connected' : '🔌 Website connection']], 'orders');
       if (d.missing && tab !== 'settings') return head + needSetup(d);
       if (tab === 'products') return head + productsView(v, d, set);
       if (tab === 'cats') return head + catsView(v, d);
       if (tab === 'coupons') return head + couponsView(v, d);
       if (tab === 'report') return head + reportView(v, d, set);
+      if (tab === 'acc') return head + accView(v, d, set);
       if (tab === 'promo') return head + promoView(v, d, set);
       if (tab === 'settings') return head + settingsView(v, d, set);
       if (tab === 'conn') return head + connView(v, d, set);
@@ -86,7 +87,12 @@
         + H.card('', ordTable(list)) + H.bar(`<div class="mb-row">${H.btn('📋 Paste an order', 'pasteT', 's')}${H.btn('🌐 Publish to website', 'pub', 's')}${H.btn('↻ Check for orders', 'chk')}</div>`);
     },
     act: {
-      toSet(t, v) { v.tab = 'settings'; render(); }, chk() { U.processInbox(true); }, pub() { U.publish('button').then(() => refresh('x_shop')); },
+      toSet(t, v) { v.tab = 'settings'; render(); }, chk() { U.processInbox(true); },
+      accOpen(t, v) { v.acc = +t.dataset.i; v.accM = null; render(); }, accBack(t, v) { v.acc = null; render(); },
+      async accChk(t, v, d) { const a = (d.accs || []).find(x => x.id === v.acc); v.accM = { text: '⏳ checking…' }; render(); try { v.accM = await U.accMatch(a); } catch (e) { v.accM = { text: '⚠ ' + e.message }; } render(); },
+      async accOk(t, v, d) { const a = (d.accs || []).find(x => x.id === v.acc); if (!confirm((a.status === 'blocked' ? 'Unblock ' : 'Approve ') + a.name + ' (' + a.email + ')?')) return; await doIt(() => U.accSetStatus(a, 'active', '', d.set), 'x_shop', a.status === 'blocked' ? 'Unblocked' : '✓ Approved — the customer gets an e-mail'); },
+      async accBlock(t, v, d) { const a = (d.accs || []).find(x => x.id === v.acc), why = prompt('Block ' + a.name + '? They are signed out and cannot sign in or order with this account.\n\nReason (kept in the notes):', ''); if (why === null) return; await doIt(() => U.accSetStatus(a, 'blocked', str(why), d.set), 'x_shop', 'Blocked'); },
+      async accLink(t, v, d) { const a = (d.accs || []).find(x => x.id === v.acc); await doIt(() => U.linkAccount(a), 'x_shop', 'Linked to the customer'); }, pub() { U.publish('button').then(() => refresh('x_shop')); },
       open(t, v) { v.o = +t.dataset.i; render(); }, back(t, v) { v.o = null; render(); },
       async retry(t) { await K.A().upd('Shop_Inbox', +t.dataset.i, { Error: '', Processed: '0' }); K.drop('Shop_Inbox'); U.processInbox(true); },
       async confirm(t, v, d) { const o = orderOf(d, v.o);
@@ -144,6 +150,7 @@
     ['url', 'Service address saved in ORBIT (below)', (d, s, v) => !!str(v.sapi)],
     ['test', 'Connection test passed', (d, s) => !!(s.setup || {}).testOkAt],
     ['order', 'A test order from the website arrived in ORBIT'],
+    ['accts', 'Customer accounts: Mail.Send permission for the app + SHOP_MAILBOX and SESSION_SECRET in the gateway (see SHOP-SETUP.md § Customer accounts)', null, s => s.accounts === 'off'],
     ['live', 'Switched to "Connected" (the website switches by itself at the next publish)', (d, s) => s.connection === 'flow']];
   function connView(v, d, set) {
     if (d.missing) return H.card('', '<div class="mb-hint mb-bad">Set up the shop lists first (Settings).</div>');
@@ -168,7 +175,7 @@
   function ghCard(v) {
     const c = U.ghCfg() || {}, G = U.GH(); if (!v.ghInit) { v.ghInit = 1; Object.assign(v, { ghOwner: c.owner || '', ghRepo: c.repo || '', ghBranch: c.branch || 'main', ghPath: c.path || 'erp/shop/data', ghToken: c.token || '' }); }
     return H.card((U.ghOn() ? '🟢' : '⚪') + ' Website on GitHub — ORBIT pushes the data itself', `<div class="mb-hint" style="line-height:1.6">The shop website is in your ORBIT GitHub repository (folder <b>erp/shop</b> · <a href="shop/" target="_blank" rel="noopener">open the shop ↗</a>). With a GitHub token, ORBIT commits the catalogue, photos and tracking files into <b>${esc(v.ghPath || 'erp/shop/data')}</b> on its own: after every publish, after orders change, and every 5 minutes (one commit for all changes; GitHub Pages shows them about a minute later).<br>Token: GitHub → Settings → Developer settings → <b>Fine-grained token</b> → only this repository → <b>Contents: Read and write</b>. It is kept <b>only in this browser</b> (not in SharePoint, not on the website); use it on the PC that stays open with ORBIT.</div>
-      <div class="fin-row">${H.f('GitHub owner (user or organisation)', H.inp('ghOwner', { ph: 'alnajjar' }))}${H.f('Repository', H.inp('ghRepo', { ph: 'orbit' }))}${H.f('Branch', H.inp('ghBranch'))}${H.f('Data folder in the repository', H.inp('ghPath'))}</div>
+      <div class="fin-row">${H.f('GitHub owner (user or organisation)', H.inp('ghOwner', { ph: 'your GitHub user name' }))}${H.f('Repository', H.inp('ghRepo', { ph: 'repository name' }))}${H.f('Branch', H.inp('ghBranch'))}${H.f('Data folder in the repository', H.inp('ghPath'))}</div>
       ${H.f('Token (github_pat_…)', H.inp('ghToken', { type: 'password', ph: 'github_pat_…' }))}
       <div class="mx-acts">${H.sbtn('💾 Save on this computer & test', 'ghSave', '', 'p')}${U.ghOn() ? H.sbtn(G.busy ? '⏳ Sending…' : '⬆ Push now', 'ghPush') + H.sbtn('Forget the token', 'ghForget', '', 'r') : ''}</div>
       ${v.ghRes ? `<div class="mb-hint">${esc(v.ghRes)}</div>` : ''}${U.ghOn() ? `<div class="mb-hint">${G.at ? 'Last push ' + tm(new Date(G.at).toISOString()) + ' · ' + esc(G.last) : 'Nothing pushed yet in this session'}${G.q.size ? ' · ' + G.q.size + ' change(s) waiting' : ''}${G.err ? ' · <b style="color:#dc2626">⚠ ' + esc(G.err) + '</b>' : ''}</div>` : ''}`);
@@ -305,13 +312,34 @@ Return ONLY JSON: {"en": "2 short paragraphs, friendly, factual, no invented cla
       + H.card('Sales per day', bars(Object.fromEntries(Object.entries(days).sort()), k => per + '-' + k, '#6d3fd9')) + H.card('By payment', bars(s.byPay, k => (P.PAY[k] || { en: k }).en, '#0f766e')) + H.card('By emirate', bars(s.byEmirate, emName, '#1d4ed8'))
       + H.card('Best sellers', s.products.length ? table([{ k: 'c', t: 'Item' }, { k: 'n', t: 'Name' }, { k: 'q', t: 'Qty', n: 1 }, { k: 'v', t: 'Sales incl. VAT', n: 1 }], s.products.slice(0, 20).map(p => ({ c: p.code, n: p.name, q: p.q, v: p.v }))) : H.empty('No sales'));
   }
+  /* ---------- web customer accounts ---------- */
+  const accPill = s => { const x = P.ACC_STATUS[s] || {}; return `<span class="mb-pill ei-st" style="--c:${x.c || '#64748b'}">${esc(x.en || s)}</span>`; };
+  function accView(v, d, set) {
+    const all = d.accs, os = d.orders || [];
+    if (all === null || all === undefined) return H.card('', `<div class="mb-hint mb-bad">The Shop_Accounts list is not in SharePoint yet.</div>${H.btn(v.busy ? '⏳ ' + esc(v.busy) : '🛠 Create the missing shop lists', 'setup')}`);
+    const off = set.accounts === 'off', ordersOf = a => os.filter(o => (a.email && lc(o.email) === a.email) || (a.customerId && o.customerId === a.customerId));
+    if (v.acc) { const a = all.find(x => x.id === v.acc); if (!a) { v.acc = null; return accView(v, d, set); } const ad = a.address || {}, mo = ordersOf(a), m = v.accM;
+      const acts = [H.btn('← Customers', 'accBack', 's')]; if (a.status === 'pending') acts.push(H.btn('✓ Approve', 'accOk')); if (a.status === 'blocked') acts.push(H.btn('↺ Unblock', 'accOk', 's')); if (['active', 'pending'].includes(a.status)) acts.push(H.btn('⛔ Block', 'accBlock', 's')); if (a.status === 'active' && !a.customerId) acts.push(H.btn('🔗 Link to customer', 'accLink', 's'));
+      return H.card(esc(a.name) + ' · ' + accPill(a.status), `<div class="ei-kv"><span>E-mail</span><b>${esc(a.email)} ${a.verifiedAt ? '✓ verified ' + tm(a.verifiedAt) : '(not verified)'}</b></div><div class="ei-kv"><span>Mobile</span><b><a href="tel:+${esc(a.phone)}">+${esc(a.phone)}</a></b></div>
+          <div class="ei-kv"><span>Address</span><b>${esc([ad.line, ad.landmark, a.area, emName(a.emirate)].filter(Boolean).join(', '))}</b></div><div class="ei-kv"><span>Signed up</span><b>${tm(a.createdAt)}${a.lastLogin ? ' · last sign-in ' + tm(a.lastLogin) : ''}</b></div>
+          <div class="ei-kv"><span>Customer in ORBIT</span><b>${a.customerId ? '#' + esc(a.customerId) : '— not linked yet'}</b></div>${a.approvedBy ? `<div class="ei-kv"><span>Approved by</span><b>${esc(uname(a.approvedBy))}</b></div>` : ''}${a.blockedWhy ? `<div class="ei-kv"><span>Blocked because</span><b>${esc(a.blockedWhy)}</b></div>` : ''}`)
+        + H.card('Data check', `<div class="mb-hint">The e-mail was proved by the code; the details below were locked to that code. Check them against what ORBIT already knows before approving.</div>${m ? `<div class="mb-hint ${/⚠/.test(m.text) ? 'mb-bad' : ''}" style="margin-top:8px"><b>${esc(m.text)}</b></div>` : ''}${H.sbtn('🔍 Check against existing customers', 'accChk')}${a.notes ? `<pre style="white-space:pre-wrap;font:inherit;font-size:12.5px;color:var(--gray-600,#64748b);margin-top:10px">${esc(a.notes)}</pre>` : ''}`)
+        + H.card('Orders (' + mo.length + ')', ordTable(mo)) + H.bar(`<div class="mb-row">${acts.join('')}</div>`); }
+    const f = v.af || (all.some(a => a.status === 'pending') ? 'pending' : 'active'), q = lc(v.aq || ''), mon = today().slice(0, 7);
+    const list = all.filter(a => f === 'all' || a.status === f).filter(a => !q || lc(a.name + ' ' + a.email + ' ' + a.phone + ' ' + a.area).includes(q));
+    return (off ? H.card('', `<div class="mb-hint mb-bad">Customer accounts are switched off on the website (Settings → Customer accounts).</div>`) : set.connection !== 'flow' ? H.card('', `<div class="mb-hint">Accounts work once the website is connected through the gateway (🔌 Website connection).</div>`) : '')
+      + H.kpis([['Active', String(all.filter(a => a.status === 'active').length)], ['Waiting approval', String(all.filter(a => a.status === 'pending').length)], ['New this month', String(all.filter(a => a.status !== 'otp' && String(a.verifiedAt).slice(0, 7) === mon).length)], ['Blocked', String(all.filter(a => a.status === 'blocked').length)]])
+      + H.tabs('af', [['pending', 'Waiting approval'], ['active', 'Active'], ['blocked', 'Blocked'], ['otp', 'Not verified'], ['all', 'All', all.length]], f) + H.search('aq', 'Name, e-mail, mobile, area')
+      + H.card(set.accApprove === 'manual' ? 'New accounts wait here for approval' : 'New accounts are active as soon as the e-mail code is verified', list.length ? table([{ k: 'n', t: 'Name' }, { k: 'e', t: 'E-mail' }, { k: 'p', t: 'Mobile' }, { k: 'a', t: 'Area' }, { k: 'o', t: 'Orders', n: 1 }, { k: 'd', t: 'Signed up' }, { k: 's', t: '', raw: 1 }],
+        list.map(a => ({ n: a.name, e: a.email, p: '+' + a.phone, a: [a.area, emName(a.emirate)].filter(Boolean).join(', '), o: ordersOf(a).length, d: tm(a.createdAt), s: accPill(a.status), _tap: a.id })), null, 'accOpen') : H.empty('Nothing here'));
+  }
   /* ---------- settings ---------- */
   const rndKey = () => { const a = new Uint8Array(9); crypto.getRandomValues(a); return [...a].map(x => x.toString(36).padStart(2, '0')).join('').slice(0, 14); };
   function settingsView(v, d, set) {
     if (!v.sinit) { v.sinit = 1; const s = set, pol = s.policies || {}, hero = s.hero || {};
       Object.assign(v, { sname: s.shopName, snameAr: s.shopNameAr, skey: s.shopKey || rndKey(), sapi: s.apiUrl, ssite: s.siteUrl, sprefix: s.orderPrefix, swh: s.wh, ssp: s.salesperson, pcod: s.payMethods.includes('cod') ? '1' : '0', pbank: s.payMethods.includes('bank') ? '1' : '0', pcard: s.payMethods.includes('card') ? '1' : '0', scard: s.cardProvider,
         aCard: s.accCard, aBank: s.accBank, aCash: s.accCash, sphone: s.phone, swa: s.whatsapp, semail: s.email, scolor: s.color, slogo: s.logo, sfee: String(s.deliveryFee || ''), sfree: String(s.freeOver || ''), smin: String(s.minOrder || ''), scod: String(s.codFee || ''), scodmax: String(s.codMax || ''),
-        sslots: (s.slots || []).join(', '), slead: String(s.leadDays), slow: String(s.lowStock), sshow: s.stockShow, sauto: s.autoConfirm ? '1' : '0', shold: s.holdUnpaid ? '1' : '0', sunpaid: String(s.unpaidDays), smail: s.emailCustomer ? '1' : '0', sloc: s.liveLocation ? '1' : '0', sbank: s.bankDetails,
+        sslots: (s.slots || []).join(', '), slead: String(s.leadDays), slow: String(s.lowStock), sshow: s.stockShow, sauto: s.autoConfirm ? '1' : '0', shold: s.holdUnpaid ? '1' : '0', sunpaid: String(s.unpaidDays), smail: s.emailCustomer ? '1' : '0', sloc: s.liveLocation ? '1' : '0', sbank: s.bankDetails, sacc: s.accounts || 'optional', sappr: s.accApprove || 'auto',
         polRetEn: pol.returnsEn || '', polRetAr: pol.returnsAr || '', polTermsEn: pol.termsEn || '', polTermsAr: pol.termsAr || '', polDelEn: pol.deliveryEn || '', polDelAr: pol.deliveryAr || '', heroEn: hero.en || '', heroAr: hero.ar || '', heroSubEn: hero.subEn || '', heroSubAr: hero.subAr || '' });
       EMS.forEach(([k]) => { v['em_' + k] = s.emirateFees && s.emirateFees[k] != null ? String(s.emirateFees[k]) : ''; }); }
     const fin = d.fin || {}, acc = FU.acctOpts(fin.accts || [], a => /asset/i.test(a.type || '') || /^1/.test(a.code)), whs = (d.whs || []).filter(w => w.active).map(w => [w.code, w.code + ' · ' + w.name]), yn = [['1', 'Yes'], ['0', 'No']];
@@ -320,6 +348,8 @@ Return ONLY JSON: {"en": "2 short paragraphs, friendly, factual, no invented cla
         <div class="fin-row">${H.f('Phone', H.inp('sphone'))}${H.f('WhatsApp (971…)', H.inp('swa'))}${H.f('E-mail', H.inp('semail'))}</div><div class="fin-row">${H.f('Home page title', H.inp('heroEn', { ph: 'Fresh from our farm to your door' }))}${H.f('عنوان الصفحة الرئيسية', H.inp('heroAr'))}</div><div class="fin-row">${H.f('Home page line', H.inp('heroSubEn'))}${H.f('سطر الصفحة الرئيسية', H.inp('heroSubAr'))}</div>`)
       + H.card('Orders & stock', `<div class="fin-row">${H.f('Ship from warehouse', whs.length ? H.sel('swh', whs, { ph: '— all warehouses —' }) : H.inp('swh'))}${H.f('Salesperson on web orders', H.sel('ssp', users(), { ph: '—' }))}${H.f('Confirm orders automatically', H.sel('sauto', yn, { ph: false }))}</div>
         <div class="fin-row">${H.f('Stock on the website', H.sel('sshow', [['low', 'Show "only N left" when low'], ['qty', 'Always show the quantity'], ['never', 'Never show quantities']], { ph: false }))}${H.f('"Low" means up to', H.num('slow'))}${H.f('E-mail the customer at each step', H.sel('smail', yn, { ph: false }))}</div>`)
+      + H.card('Customer accounts', `<div class="fin-row">${H.f('Accounts on the website', H.sel('sacc', [['optional', 'Optional — guests can order, customers may sign up'], ['required', 'Required — sign in to order'], ['off', 'Off — guest orders only']], { ph: false }))}${H.f('New accounts', H.sel('sappr', [['auto', 'Active as soon as the e-mail code is verified'], ['manual', 'Verified, then approved here (Customers tab)']], { ph: false }))}</div>
+        <div class="mb-hint">Customers sign up with their name, mobile, e-mail and address. The gateway e-mails a 6-digit code; the account is created only when the code is right <b>and</b> the details are the same as when the code was sent. One mobile number = one account. Sign-in is also by e-mailed code (no passwords). Needs the gateway connection.</div>`)
       + H.card('Delivery', `<div class="fin-row">${H.f('Delivery fee incl. VAT', H.num('sfee', { ph: '0' }))}${H.f('Free delivery from', H.num('sfree', { ph: 'never' }))}${H.f('Minimum order', H.num('smin', { ph: '0' }))}${H.f('Earliest delivery (days after order)', H.num('slead'))}</div>
         <div class="mb-hint">Fee per emirate (empty = the fee above)</div><div class="fin-row">${EMS.map(([k, n]) => H.f(n, H.num('em_' + k, { ph: '' }))).join('')}</div>${H.f('Time slots (comma separated)', H.inp('sslots', { ph: '9am–1pm, 1pm–5pm, 5pm–9pm' }))}${H.f('Driver location visible to the customer while on the way', H.sel('sloc', yn, { ph: false }))}`)
       + H.card('Payment', `<div class="fin-row">${H.f('Cash on delivery', H.sel('pcod', yn, { ph: false }))}${H.f('COD fee incl. VAT', H.num('scod', { ph: '0' }))}${H.f('COD up to (0 = no limit)', H.num('scodmax', { ph: '0' }))}</div>
@@ -336,7 +366,7 @@ Return ONLY JSON: {"en": "2 short paragraphs, friendly, factual, no invented cla
     const em = {}; EMS.forEach(([k]) => { if (str(v['em_' + k]) !== '') em[k] = num(v['em_' + k]); });
     const s = Object.assign({}, d.set, { shopName: str(v.sname), shopNameAr: str(v.snameAr), shopKey: str(v.skey) || rndKey(), apiUrl: d.set.apiUrl || '', siteUrl: str(v.ssite), orderPrefix: (str(v.sprefix) || 'W').toUpperCase(), wh: v.swh || '', salesperson: v.ssp || '', payMethods: pays, cardProvider: v.scard || '', accCard: v.aCard || '', accBank: v.aBank || '', accCash: v.aCash || '',
       phone: str(v.sphone), whatsapp: P.phone(v.swa), email: str(v.semail), color: v.scolor || '#6d3fd9', logo: str(v.slogo), deliveryFee: num(v.sfee), freeOver: num(v.sfree), minOrder: num(v.smin), codFee: num(v.scod), codMax: num(v.scodmax), slots: String(v.sslots || '').split(',').map(x => x.trim()).filter(Boolean), leadDays: num(v.slead), lowStock: num(v.slow), stockShow: v.sshow,
-      autoConfirm: v.sauto === '1', holdUnpaid: v.shold === '1', unpaidDays: num(v.sunpaid) || 3, emailCustomer: v.smail === '1', liveLocation: v.sloc === '1', bankDetails: v.sbank || '', emirateFees: em,
+      autoConfirm: v.sauto === '1', holdUnpaid: v.shold === '1', unpaidDays: num(v.sunpaid) || 3, emailCustomer: v.smail === '1', liveLocation: v.sloc === '1', bankDetails: v.sbank || '', emirateFees: em, accounts: v.sacc || 'optional', accApprove: v.sappr === 'manual' ? 'manual' : 'auto',
       policies: { deliveryEn: v.polDelEn, deliveryAr: v.polDelAr, returnsEn: v.polRetEn, returnsAr: v.polRetAr, termsEn: v.polTermsEn, termsAr: v.polTermsAr }, hero: Object.assign({}, d.set.hero || {}, { en: str(v.heroEn), ar: str(v.heroAr), subEn: str(v.heroSubEn), subAr: str(v.heroSubAr) }) });
     try { await saveSet(s); toast('💾 Saved — publishing…', 'success'); await U.publish('button'); } catch (e) { toast(e.message, 'error'); } refresh('x_shop');
   }

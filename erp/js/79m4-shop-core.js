@@ -22,10 +22,12 @@
 
   /* ---------- SharePoint lists ---------- */
   const LISTS = {
-    Shop_Settings: ['ShopName', 'ShopNameAr', 'ShopKey', 'ApiUrl', 'SiteUrl', 'Currency', 'OrderPrefix', 'Wh', 'Salesperson', 'PayMethods', 'CardProvider', 'AccCard', 'AccBank', 'AccCash', 'Phone', 'Whatsapp', 'Email', 'Color', 'Logo', 'AutoConfirm', 'HoldUnpaid', 'StockShow', 'EmailCustomer', 'LiveLocation', 'LastPublish', 'Slots', 'Connection'].map(T)
+    Shop_Settings: ['ShopName', 'ShopNameAr', 'ShopKey', 'ApiUrl', 'SiteUrl', 'Currency', 'OrderPrefix', 'Wh', 'Salesperson', 'PayMethods', 'CardProvider', 'AccCard', 'AccBank', 'AccCash', 'Phone', 'Whatsapp', 'Email', 'Color', 'Logo', 'AutoConfirm', 'HoldUnpaid', 'StockShow', 'EmailCustomer', 'LiveLocation', 'LastPublish', 'Slots', 'Connection', 'Accounts', 'AccApprove'].map(T)
       .concat(['DeliveryFee', 'FreeOver', 'MinOrder', 'CodFee', 'CodMax', 'LowStock', 'UnpaidDays', 'LeadDays'].map(N)).concat(['BankDetails', 'EmirateFees', 'Policies', 'PriceHistory', 'Hero', 'Setup'].map(M)),
     Shop_Categories: ['Code', 'NameAr', 'Parent', 'Icon', 'Active'].map(T).concat([N('Sort')]),
     Shop_Products: ['ItemCode', 'Published', 'Slug', 'NameAr', 'Category', 'Brand', 'Tags', 'Badge', 'Featured', 'Backorder'].map(T).concat(['Price', 'WasPrice', 'MinQty', 'MaxQty', 'Sort', 'Weight'].map(N)).concat(['DescEn', 'DescAr', 'Images', 'Specs'].map(M)),
+    /* web customer accounts (written by the gateway: sign-up with an e-mail code, sign-in with an e-mail code; ORBIT approves, blocks and links them) */
+    Shop_Accounts: ['Email', 'Phone', 'Status', 'Emirate', 'Area', 'Lang', 'OtpPurpose', 'OtpExp', 'OtpHash', 'OtpSentAt', 'DataHash', 'CreatedAt', 'VerifiedAt', 'LastLogin', 'CustomerId', 'ApprovedBy', 'BlockedWhy'].map(T).concat(['OtpTries', 'OtpSends', 'SessVer'].map(N)).concat(['Address', 'Notes'].map(M)),
     Shop_Coupons: ['Code', 'Kind', 'ValidFrom', 'ValidTo', 'Active'].map(T).concat(['Value', 'MinOrder', 'MaxUses', 'Used'].map(N)),
     /* filled by the Power Automate flow: one row per message from the website (order, transfer proof, cancel request, card payment done) */
     Shop_Inbox: ['Kind', 'Ref', 'Processed', 'Error', 'ProcessedAt'].map(T).concat([M('Payload')]),
@@ -123,7 +125,7 @@
     const live = set.connection === 'flow' && !!set.apiUrl, pays = (set.payMethods || []).filter(k => PAY[k] && (live || k !== 'card'));
     const coupons = []; for (const c of (o.coupons || []).filter(c => c.active)) coupons.push({ h: await couponHash(c.code, set.shopKey), k: c.kind, v: c.value, m: c.minOrder || 0, f: c.from || '', t: c.to || '' });
     return { v: 1, ver, at: ver, shop: { mode: live ? 'live' : 'whatsapp', api: live ? set.apiUrl : '', name: set.shopName, ar: set.shopNameAr, key: set.shopKey, cur: set.currency || 'AED', vatIncl: true, prefix: set.orderPrefix || 'W', phone: set.phone, wa: set.whatsapp, email: set.email, color: set.color, logo: set.logo, hero: set.hero || {}, policies: set.policies || {},
-        pay: pays, card: set.cardProvider || '', bank: pays.includes('bank') ? set.bankDetails : '', codFee: num(set.codFee), codMax: num(set.codMax),
+        pay: pays, card: set.cardProvider || '', acc: live ? (set.accounts || 'optional') : 'off', accAppr: set.accApprove === 'manual' ? 'manual' : 'auto', bank: pays.includes('bank') ? set.bankDetails : '', codFee: num(set.codFee), codMax: num(set.codMax),
         del: { fee: num(set.deliveryFee), free: num(set.freeOver), min: num(set.minOrder), em: set.emirateFees || {}, slots: set.slots || [], lead: num(set.leadDays) || 1 } },
       cats, items, coupons };
   }
@@ -212,15 +214,20 @@
 
   /* ---------- rows ↔ objects ---------- */
   const yes = v => v === true || v === '1' || v === 'yes' || v === 'true';
+  /* ---------- web customer accounts ---------- */
+  const ACC_STATUS = { otp: { en: 'Code sent — not verified yet', c: '#b45309' }, pending: { en: 'Verified — waiting for approval', c: '#7c3aed' }, active: { en: 'Active', c: '#15803d' }, blocked: { en: 'Blocked', c: '#dc2626' } };
+  const accFromRow = r => ({ id: Number(r.id), name: r.title || '', email: lc(r.email), phone: r.phone || '', status: ACC_STATUS[r.status] ? r.status : 'otp', emirate: r.emirate || '', area: r.area || '', address: J(r.address, {}), lang: r.lang || 'en',
+    createdAt: r.createdat || '', verifiedAt: r.verifiedat || '', lastLogin: r.lastlogin || '', customerId: String(r.customerid || ''), approvedBy: r.approvedby || '', blockedWhy: r.blockedwhy || '', sessVer: num(r.sessver), tries: num(r.otptries), notes: r.notes || '' });
   const csv = v => String(v || '').split(',').map(s => s.trim()).filter(Boolean);
   const setFromRow = r => { r = r || {}; return { id: r.id ? Number(r.id) : null, shopName: r.shopname || r.title || '', shopNameAr: r.shopnamear || '', shopKey: r.shopkey || '', apiUrl: r.apiurl || '', siteUrl: r.siteurl || '', currency: r.currency || 'AED', orderPrefix: r.orderprefix || 'W', wh: r.wh || '', salesperson: lc(r.salesperson),
     payMethods: r.paymethods == null || r.paymethods === '' ? ['cod'] : csv(r.paymethods), cardProvider: r.cardprovider || '', accCard: String(r.acccard || ''), accBank: String(r.accbank || ''), accCash: String(r.acccash || ''), phone: r.phone || '', whatsapp: r.whatsapp || '', email: r.email || '', color: r.color || '#6d3fd9', logo: r.logo || '',
     autoConfirm: r.autoconfirm == null || r.autoconfirm === '' ? true : yes(r.autoconfirm), holdUnpaid: r.holdunpaid == null || r.holdunpaid === '' ? true : yes(r.holdunpaid), stockShow: r.stockshow || 'low', emailCustomer: r.emailcustomer == null || r.emailcustomer === '' ? true : yes(r.emailcustomer), liveLocation: yes(r.livelocation), lastPublish: r.lastpublish || '', slots: csv(r.slots),
     deliveryFee: num(r.deliveryfee), freeOver: num(r.freeover), minOrder: num(r.minorder), codFee: num(r.codfee), codMax: num(r.codmax), lowStock: r.lowstock === '' || r.lowstock == null ? 5 : num(r.lowstock), unpaidDays: r.unpaiddays === '' || r.unpaiddays == null ? 3 : num(r.unpaiddays), leadDays: r.leaddays === '' || r.leaddays == null ? 1 : num(r.leaddays),
-    bankDetails: r.bankdetails || '', emirateFees: J(r.emiratefees, {}), policies: J(r.policies, {}), priceHistory: J(r.pricehistory, []), hero: J(r.hero, {}), connection: r.connection === 'flow' ? 'flow' : 'none', setup: J(r.setup, {}) }; };
+    bankDetails: r.bankdetails || '', emirateFees: J(r.emiratefees, {}), policies: J(r.policies, {}), priceHistory: J(r.pricehistory, []), hero: J(r.hero, {}), connection: r.connection === 'flow' ? 'flow' : 'none', setup: J(r.setup, {}),
+    accounts: ['off', 'optional', 'required'].includes(r.accounts) ? r.accounts : 'optional', accApprove: r.accapprove === 'manual' ? 'manual' : 'auto' }; };
   const setToFields = s => ({ Title: s.shopName, ShopName: s.shopName, ShopNameAr: s.shopNameAr || '', ShopKey: s.shopKey, ApiUrl: s.apiUrl || '', SiteUrl: s.siteUrl || '', Currency: s.currency || 'AED', OrderPrefix: s.orderPrefix || 'W', Wh: s.wh || '', Salesperson: s.salesperson || '', PayMethods: (s.payMethods || []).join(','), CardProvider: s.cardProvider || '',
     AccCard: s.accCard || '', AccBank: s.accBank || '', AccCash: s.accCash || '', Phone: s.phone || '', Whatsapp: s.whatsapp || '', Email: s.email || '', Color: s.color || '', Logo: s.logo || '', AutoConfirm: s.autoConfirm ? '1' : '0', HoldUnpaid: s.holdUnpaid ? '1' : '0', StockShow: s.stockShow || 'low', EmailCustomer: s.emailCustomer ? '1' : '0', LiveLocation: s.liveLocation ? '1' : '0', Slots: (s.slots || []).join(','),
-    DeliveryFee: num(s.deliveryFee), FreeOver: num(s.freeOver), MinOrder: num(s.minOrder), CodFee: num(s.codFee), CodMax: num(s.codMax), LowStock: num(s.lowStock), UnpaidDays: num(s.unpaidDays), LeadDays: num(s.leadDays), BankDetails: s.bankDetails || '', EmirateFees: JSON.stringify(s.emirateFees || {}), Policies: JSON.stringify(s.policies || {}), Hero: JSON.stringify(s.hero || {}), Connection: s.connection === 'flow' ? 'flow' : 'none', Setup: JSON.stringify(s.setup || {}) });
+    DeliveryFee: num(s.deliveryFee), FreeOver: num(s.freeOver), MinOrder: num(s.minOrder), CodFee: num(s.codFee), CodMax: num(s.codMax), LowStock: num(s.lowStock), UnpaidDays: num(s.unpaidDays), LeadDays: num(s.leadDays), BankDetails: s.bankDetails || '', EmirateFees: JSON.stringify(s.emirateFees || {}), Policies: JSON.stringify(s.policies || {}), Hero: JSON.stringify(s.hero || {}), Connection: s.connection === 'flow' ? 'flow' : 'none', Setup: JSON.stringify(s.setup || {}), Accounts: s.accounts || 'optional', AccApprove: s.accApprove === 'manual' ? 'manual' : 'auto' });
   const catFromRow = r => ({ id: Number(r.id), code: String(r.code || slug(r.title)), name: r.title || '', nameAr: r.namear || '', parent: r.parent || '', icon: r.icon || '', active: r.active !== '0', sort: num(r.sort) });
   const prodFromRow = r => ({ id: Number(r.id), code: String(r.itemcode || ''), name: r.title || '', published: yes(r.published), slug: r.slug || '', nameAr: r.namear || '', category: r.category || '', brand: r.brand || '', tags: csv(r.tags), badge: r.badge || '', featured: yes(r.featured), backorder: yes(r.backorder),
     price: num(r.price), wasPrice: num(r.wasprice), minQty: num(r.minqty), maxQty: num(r.maxqty), sort: num(r.sort), weight: num(r.weight), descEn: r.descen || '', descAr: r.descar || '', images: J(r.images, []), specs: J(r.specs, []) });
@@ -268,7 +275,7 @@
     return { orders: live.length, sales, aov: live.length ? r2(sales / live.length) : 0, byPay: by('payMethod'), byEmirate: by('emirate'), byStatus: by('status'), products: Object.entries(prods).map(([code, p]) => Object.assign({ code }, p)).sort((a, b) => b.v - a.v) };
   }
 
-  return { r2, r3, r4, num, J, lc, VAT, LISTS, LIST_NAMES: Object.keys(LISTS), STATUS, STEPS, NEXT, canGo, CANCELLABLE_BY_CUSTOMER, PAY, PAY_STATUS, EMIRATES, TL,
+  return { r2, r3, r4, num, J, lc, VAT, LISTS, LIST_NAMES: Object.keys(LISTS), STATUS, STEPS, NEXT, canGo, ACC_STATUS, accFromRow, CANCELLABLE_BY_CUSTOMER, PAY, PAY_STATUS, EMIRATES, TL,
     slug, phone, phoneOk, emailOk, sha256, sha256js, trackId, couponHash, newOrderNo, exVat, availability, buildCatalog, quote, checkOrder, trackDoc, tl, tlOf, keepPrices, catalogAt, summary, orderCode, parseOrderCode,
     setFromRow, setToFields, catFromRow, prodFromRow, prodToFields, cpnFromRow, ordFromRow, inboxFromRow, version: '1.0.0' };
 });

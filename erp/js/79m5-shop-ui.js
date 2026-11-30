@@ -75,6 +75,7 @@
     if (w.cat) { add('prods', L('Shop_Products', P.prodFromRow, force).catch(() => [])); add('cats', L('Shop_Categories', P.catFromRow, force).catch(() => [])); add('cpns', L('Shop_Coupons', P.cpnFromRow, force).catch(() => [])); }
     if (w.stock && window.INVSTORE) { add('items', INVSTORE.items(force).catch(() => [])); add('moves', INVSTORE.moves(force).catch(() => [])); add('whs', INVSTORE.whs(force).catch(() => [])); add('sos', S.list('Sal_Orders', force).then(r => r.map(Q.soFromRow)).catch(() => [])); }
     if (w.fin) add('fin', FU.bundle(force, {}).catch(() => null));
+    if (w.acc) add('accs', accounts(force).catch(() => null));
     await Promise.all(j);
     if (w.stock) o.free = freeStock(o, o.set);
     o.orders = (o.orders || []).sort((a, b) => String(b.placedAt).localeCompare(String(a.placedAt)));
@@ -132,6 +133,38 @@
   }
 
   /* ---------- customers: one E-Invoicing customer per web buyer (found again by phone or e-mail) ---------- */
+  /* ---------- web customer accounts (Shop_Accounts — the gateway writes them; ORBIT approves, blocks and links) ---------- */
+  const accounts = async force => { try { return (await get('Shop_Accounts', null, force)).map(P.accFromRow).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))); } catch (e) { if (/not found/i.test(e.message)) return null; throw e; } };
+  const accNote = (a, text) => (a.notes ? a.notes + '\n' : '') + iso().slice(0, 16).replace('T', ' ') + ' · ' + me() + ' · ' + text;
+  /* who is this in ORBIT already? (same mobile in Sales accounts, or same e-mail in E-Invoicing customers) */
+  async function accMatch(a) {
+    const ph = P.phone(a.phone), em = lc(a.email), sa = (await S.list('Sal_Accounts', true).catch(() => [])).map(Q.acctFromRow), custs = await get('EInv_Customers', null, true).catch(() => []);
+    const byPh = sa.find(x => x.phone && P.phone(x.phone) === ph), cPh = byPh ? custs.find(x => String(x.id) === byPh.customerId) : null, cEm = em ? custs.find(x => lc(x.email) === em) : null;
+    const c = cPh || cEm; if (!c) return { found: false, text: 'New customer' };
+    const nm = n => lc(n).replace(/[^a-z؀-ۿ]/g, ''), nameOk = !nm(c.title) || !nm(a.name) || nm(c.title).includes(nm(a.name).slice(0, 4)) || nm(a.name).includes(nm(c.title).slice(0, 4));
+    const conflict = cPh && cEm && String(cPh.id) !== String(cEm.id);
+    return { found: true, id: String(c.id), name: c.title || '', by: cPh && cEm ? 'mobile + e-mail' : cPh ? 'mobile' : 'e-mail', nameOk, conflict,
+      text: (conflict ? '⚠ mobile and e-mail belong to two different customers' : 'Existing customer ' + (c.title || '#' + c.id) + ' (same ' + (cPh && cEm ? 'mobile + e-mail' : cPh ? 'mobile' : 'e-mail') + ')') + (nameOk ? '' : ' · ⚠ name differs: ' + (c.title || '')) };
+  }
+  async function linkAccount(a) { if (a.customerId) return a.customerId; const cu = await customerFor({ customer: { name: a.name, phone: a.phone, email: a.email }, address: Object.assign({ emirate: a.emirate, area: a.area }, a.address || {}) }); await A().upd('Shop_Accounts', a.id, { CustomerId: cu.id }); K.drop('Shop_Accounts'); a.customerId = cu.id; return cu.id; }
+  /* a verified sign-up from the website: note what it matches; active accounts are linked to a customer straight away */
+  async function takeAccount(m, set) {
+    const a = ((await accounts(true)) || []).find(x => String(x.id) === String(m.id)); if (!a) throw new Error('Account ' + m.email + ' not found in Shop_Accounts');
+    const mt = await accMatch(a); await A().upd('Shop_Accounts', a.id, { Notes: accNote(a, 'E-mail verified · ' + mt.text) }); a.notes = accNote(a, 'E-mail verified · ' + mt.text); K.drop('Shop_Accounts');
+    if (a.status === 'active' && !mt.conflict) await linkAccount(a);
+  }
+  async function accSetStatus(a, status, why, set) {
+    const f = { Status: status, Notes: accNote(a, status === 'active' ? (a.status === 'blocked' ? 'Unblocked' : 'Approved') : 'Blocked' + (why ? ': ' + why : '')) };
+    if (status === 'active' && a.status === 'pending') f.ApprovedBy = me(); if (status === 'blocked') { f.BlockedWhy = why || ''; f.SessVer = a.sessVer + 1; }   /* blocking signs the customer out everywhere */
+    await A().upd('Shop_Accounts', a.id, f); K.drop('Shop_Accounts'); const was = a.status; Object.assign(a, { status, notes: f.Notes });
+    if (status === 'active') { await linkAccount(a); if (was === 'pending' && set) await mailAccount(a, set); }
+  }
+  async function mailAccount(a, set) {
+    if (typeof mailSend_send !== 'function' || !a.email) return; const ar = a.lang === 'ar', shop = ar && set.shopNameAr ? set.shopNameAr : set.shopName, link = set.siteUrl ? set.siteUrl.replace(/#.*$/, '').replace(/\/?$/, '/') + '#/account' : '';
+    const html = `<div dir="${ar ? 'rtl' : 'ltr'}" style="font-family:Segoe UI,Tahoma,Arial,sans-serif;max-width:520px;margin:auto;color:#1f2937"><div style="background:${esc(set.color || '#6d3fd9')};color:#fff;padding:16px 20px;border-radius:12px 12px 0 0"><b style="font-size:17px">${esc(shop)}</b></div><div style="border:1px solid #e5e7eb;border-top:0;padding:22px;border-radius:0 0 12px 12px"><h2 style="margin:0 0 8px;font-size:19px">${ar ? 'تمت الموافقة على حسابك' : 'Your account is approved'}</h2><p>${ar ? 'أهلاً ' + esc(a.name) + '، يمكنك الآن تسجيل الدخول والطلب.' : 'Hello ' + esc(a.name) + ', you can now sign in and order.'}</p>${link ? `<p><a href="${esc(link)}" style="display:inline-block;background:${esc(set.color || '#6d3fd9')};color:#fff;padding:11px 18px;border-radius:9px;text-decoration:none">${ar ? 'تسجيل الدخول' : 'Sign in'}</a></p>` : ''}</div></div>`;
+    try { await mailSend_send({ to: a.email, subject: (ar ? 'تمت الموافقة على حسابك · ' : 'Your account is approved · ') + shop, html, noSave: true }); } catch (e) { console.warn('[shop] account e-mail', e.message); }
+  }
+
   async function customerFor(m) {
     const ph = P.phone(m.customer.phone), em = lc(m.customer.email), accts = (await S.list('Sal_Accounts', true).catch(() => [])).map(Q.acctFromRow), custs = await get('EInv_Customers', null, true).catch(() => []);
     let a = accts.find(x => x.phone && P.phone(x.phone) === ph), c = a ? custs.find(x => String(x.id) === a.customerId) : null;
@@ -189,6 +222,7 @@
   async function publish(why) {
     if (PUB.busy) return; PUB.busy = true;
     try { const b = await bundle(true, { cat: 1, stock: 1 }); if (b.missing) throw new Error('The shop is not set up'); const set = b.set;
+      if (!set.row) { if (why === 'button') throw new Error('Save the shop settings first (Settings → 💾 Save settings)'); return; }   /* nothing to publish before the first save */
       const ver = new Date().toISOString(), cat = await P.buildCatalog({ set, items: b.items, products: b.prods, cats: b.cats, free: b.free, coupons: b.cpns, ver });
       await putFile('catalog.json', JSON.stringify(cat)); ghCatalog(cat); if (why === 'button' && ghOn()) await ghFlush('publish');
       const hist = P.keepPrices(set.priceHistory, ver, cat.items, 8);
@@ -217,6 +251,7 @@
           else if (kind === 'proof') await takeProof(m, set, await need());
           else if (kind === 'cancel') await takeCancel(m, set, await need());
           else if (kind === 'paid') await takePaid(m, set, await need());
+          else if (kind === 'account') await takeAccount(m, set);
           else err = 'Unknown message: ' + kind;
         } catch (e) { err = e.message || String(e); }
         await A().upd('Shop_Inbox', row.id, { Processed: err && !/already taken/i.test(err) ? '0' : '1', Error: err.slice(0, 250), ProcessedAt: iso() }); done++;
@@ -238,7 +273,9 @@
       lines: ch.quote.lines, net: ch.quote.net, vat: ch.quote.vat, total: ch.quote.total, paid: 0, timeline: [P.tlOf('placed')], checks: { warnings: ch.warnings, errors: ch.errors, short: ch.short } };
     if (existing) { o.id = existing.id; o.timeline = (existing.timeline || []).concat([Object.assign(P.tl('review', 'Checked again by ' + me(), ''), { internal: 1 })]); if (existing.payRef) o.payRef = existing.payRef; }
     if (!ch.ok) { o.status = 'review'; o.payStatus = m.pay === 'cod' ? 'due' : m.pay === 'bank' ? 'awaiting' : 'pending'; o.timeline.push(Object.assign(P.tlOf('review'), { note: ch.errors.join(' · '), internal: 0 })); await save(o, set, null, { mail: 'received' }); return o; }
-    const cu = await customerFor(m); o.customerId = cu.id;
+    if (m.acct) { o.checks.acct = String(m.acct.id); o.timeline.push(Object.assign(P.tl(o.status || 'review', 'Signed-in customer · verified e-mail ' + m.acct.email, ''), { internal: 1 })); }
+    const cu = m.acct && m.acct.cust ? { id: String(m.acct.cust), name: o.customer } : await customerFor(m); o.customerId = cu.id;
+    if (m.acct && !m.acct.cust) { try { await A().upd('Shop_Accounts', Number(m.acct.id), { CustomerId: cu.id }); K.drop('Shop_Accounts'); } catch (e) {} }
     /* the sales order (holds the stock for this order) */
     const ss = await salSet(true), no = await S.next('so', ss.so), lines = ch.quote.lines.map(l => ({ code: l.code, description: l.description, descAr: l.descAr, qty: l.qty, uom: l.uom || '', price: l.price, disc: 0, vat: l.vat, stock: !!l.stock, delivered: 0, invoiced: 0, amount: l.amount }));
     const so = await S.add('Sal_Orders', { Title: no, SoNo: no, CustomerId: cu.id, CustomerName: o.customer, SoDate: today(), DeliveryDate: o.deliveryDate || '', Wh: set.wh || ss.wh, Salesperson: set.salesperson || '', CustRef: 'Web ' + o.no, QtNo: '', Net: o.net, Vat: o.vat, Total: o.total, MaxDisc: 0, LinesJson: JSON.stringify(lines), Status: 'approved', Invoices: '[]', Checks: JSON.stringify({ web: o.no, stock: { ok: !ch.short.length, rows: ch.short.map(s => ({ code: s.code, short: r3(s.need - s.free) })) } }), History: JSON.stringify([{ at: iso(), by: me(), text: 'From the online shop · ' + o.no }]) });
@@ -382,6 +419,6 @@
     PUBT = setInterval(() => { if (cur() === 'x_shop' && document.visibilityState !== 'hidden' && Date.now() - PUB.at > 15 * 60000) publish('timer'); }, 60000);
   }
 
-  window.SHOP_UI = { bundle, publish, processInbox, retake, pasteOrder, websiteFiles, waText, zip, ghCfg, ghSet, ghOn, ghTest, ghFlush, GH: () => GH, move, save, track, cancelOrder, receipt, refundEntry, deliveryNote, invoiceDraft, mailCustomer, flow, putFile, fileUrl, photo, shopSet, freeStock, customerFor, PUB: () => PUB, RUN: () => RUN,
+  window.SHOP_UI = { accounts, accMatch, accSetStatus, linkAccount, mailAccount, bundle, publish, processInbox, retake, pasteOrder, websiteFiles, waText, zip, ghCfg, ghSet, ghOn, ghTest, ghFlush, GH: () => GH, move, save, track, cancelOrder, receipt, refundEntry, deliveryNote, invoiceDraft, mailCustomer, flow, putFile, fileUrl, photo, shopSet, freeStock, customerFor, PUB: () => PUB, RUN: () => RUN,
     h: { pill, payPill, emName, fq, tm, errs, warns, clear, users, uname, busy, needSetup, refresh, screen, b64ToBlob } };
 })();

@@ -27,16 +27,16 @@ const NAV_CEN_KEY = LS_BASE + '_navcentral', navCentral = () => { const c = navJ
 /* ERP default menu: departments (folders) with subgroups; used when nobody has saved a layout.
    Each subgroup says which kinds of business need it ('*' = all). The business type (Settings → Business type) hides what is not needed.
    NFPC's own operation pages sit together in one "NFPC Operations" folder, shown only for the NFPC business type. */
-const NAV_BIZ = [['all', 'All modules (incl. NFPC Operations)', '🧩'], ['mfg', 'Manufacturing', '🏭'], ['con', 'Construction / contracting', '🏗'], ['trd', 'Trading / distribution', '📦'], ['svc', 'Services', '🧑‍💼'], ['food', 'Food & restaurant', '🍽'], ['vend', 'Vending', '🥤'], ['print', 'Printing & typing centre', '🖨'], ['nfpc', 'NFPC (all modules + NFPC Operations)', '🥛'], ['allx', 'All modules except NFPC Operations', '🧩']];
+const NAV_BIZ = [['all', 'All modules (incl. NFPC Operations)', '🧩'], ['mfg', 'Manufacturing', '🏭'], ['con', 'Construction / contracting', '🏗'], ['trd', 'Trading / distribution', '📦'], ['eshop', 'Online shop — buy to order (no stock)', '🛍'], ['svc', 'Services', '🧑‍💼'], ['food', 'Food & restaurant', '🍽'], ['vend', 'Vending', '🥤'], ['print', 'Printing & typing centre', '🖨'], ['nfpc', 'NFPC (all modules + NFPC Operations)', '🥛'], ['allx', 'All modules except NFPC Operations', '🧩']];
 const NAV_DEPTS = (() => { const S = (name, items, biz) => ({ name, items, biz: biz || '*' }), G = (name, subs, items) => ({ name, items: items || [], subs: subs || [], collapsed: true });
   const STOCK = 'mfg con trd food vend print nfpc', MAKE = 'mfg food print nfpc', VEH = 'mfg con trd food vend nfpc';
   return { v: 1, dept: 1, groups: [
-    G('🔗 Integration', [S('Data', ['uploader', 'exporter', 'emailer', 'editor']), S('Automation', ['scheduler', 'scheduler-upload']), S('List Analytics', ['listan']), S('Sources & destinations', ['uploaddest'])]),
+    G('🔗 Integration', [S('Data', ['uploader', 'exporter', 'emailer', 'editor']), S('Automation', ['scheduler', 'scheduler-upload']), S('List Analytics', ['listan']), S('Sources & destinations', ['uploaddest']), S('API', ['api'])]),
     G('🛒 RM & PM', [S('Procurement', ['pur-home', 'pur-req', 'pur-rfq', 'pur-po', 'pur-set'])]),
     G('🏭 Production', [S('Manufacturing', ['mfg-bom', 'mfg-mo'], MAKE), S('Workshop', ['eqw'], 'mfg con vend nfpc')]),
     G('📋 Demand & Planning', [S('Budgets', ['bud-list', 'bud-rep'])]),
     G('🏬 Warehouse', [S('Inventory', ['inv-home', 'inv-items', 'inv-move', 'inv-rep', 'inv-set'], STOCK), S('Online orders', ['shop-wh'], STOCK)]),
-    G('🚚 Distributions', [S('Sales & Marketing', ['sal-home', 'sal-crm', 'sal-qt', 'sal-so', 'sal-cust', 'sal-mkt', 'sal-mail', 'sal-web', 'sal-tgt', 'sal-set']), S('Online Shop', ['shop', 'shop-del'])]),
+    G('🚚 Distributions', [S('Sales & Marketing', ['sal-home', 'sal-crm', 'sal-qt', 'sal-so', 'sal-cust', 'sal-mkt', 'sal-mail', 'sal-web', 'sal-tgt', 'sal-set']), S('Online Shop', ['shop', 'shop-src', 'shop-del'])]),
     G('🧮 Finance', [S('Accounts', ['fin-home', 'fin-jv', 'fin-bill', 'fin-pay', 'shop-pay', 'fin-rep', 'fin-coa', 'fin-sup', 'fin-rec', 'fin-set']), S('E-Invoicing', ['einv-new', 'einv-list', 'einv-inbox', 'einv-cust', 'einv-prod', 'einv-vat', 'einv-set']), S('Fixed Assets', ['fa-reg', 'fa-dep', 'fa-rep', 'fa-set'])]),
     G('🚛 Fleet', [S('Fleet', ['flt', 'md-trk', 'md-trl'], VEH)]),
     G('🤝 Human Capital', [S('HR & Payroll', ['hr-home', 'hr-emps', 'hr-leave', 'hr-pay', 'hr-loans', 'hr-docs', 'hr-eos', 'hr-set']), S('Employee master', ['md-emp', 'md-eh'])]),

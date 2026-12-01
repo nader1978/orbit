@@ -62,6 +62,8 @@
     'shop': ['x_shop', 'Online Shop', 'Website orders, products for the web, prices, coupons, publish', 'Online Shop'],
     'shop-del': ['x_shopdel', 'Web Deliveries', 'Assign drivers, on the way, delivered, COD, live location', 'Online Shop'],
     'shop-wh': ['x_shopwh', 'Online Orders · Warehouse', 'Pick, pack and release web orders to distribution', 'Warehouse'],
+    'shop-src': ['x_shopsrc', 'Order sourcing', 'Buy to order — web orders → purchase orders to suppliers → delivery', 'Distributions'],
+    'api': ['x_api', 'API Portal', 'Connect other systems — API keys, data in, webhooks, connectors, exports, docs', 'Integration'],
     'shop-pay': ['x_shoppay', 'Web Payments', 'Bank transfers, card payments, cash from drivers, refunds', 'Finance'],
     'sal-web': ['x_webstats', 'Website Traffic', 'Visitors of the Orbit website: sources, devices, sections, clicks', 'Sales & Marketing'],
     'sal-tgt': ['x_saltgt', 'Targets & Commissions', 'Monthly targets per salesperson, commission and bonus', 'Sales & Marketing'],

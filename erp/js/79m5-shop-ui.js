@@ -22,7 +22,7 @@
   const { reg, esc, num, today, str, toast, V, render, cur, H, iso, me, dmy, get } = K, { table, n2, money, printHtml } = FU;
   const A = () => K.A(), lc = P.lc, r2 = P.r2, r3 = P.r3, J = P.J;
   const FOLDER = 'OrbitShop';
-  const PAGES = ['x_shop', 'x_shopwh', 'x_shopdel', 'x_shoppay'];
+  const PAGES = ['x_shop', 'x_shopwh', 'x_shopdel', 'x_shoppay', 'x_shopsrc'];
   const SC = s => (P.STATUS[s] || { c: '#64748b', en: s }).c;
   const pill = s => `<span class="mb-pill ei-st" style="--c:${SC(s)}">${esc((P.STATUS[s] || { en: s }).en)}</span>`;
   const payPill = o => `<span class="mb-pill ei-st" style="--c:${o.payStatus === 'paid' || o.payStatus === 'collected' ? '#15803d' : ['mismatch', 'refund'].includes(o.payStatus) ? '#dc2626' : '#b45309'}">${esc(P.PAY[o.payMethod] ? P.PAY[o.payMethod].en : o.payMethod)} · ${esc(P.PAY_STATUS[o.payStatus] || o.payStatus || '')}</span>`;
@@ -65,7 +65,9 @@
   }
 
   /* ---------- data ---------- */
-  async function shopSet(force) { let rows = []; try { rows = await get('Shop_Settings', null, force); } catch (e) { if (/not found/i.test(e.message)) return { missing: true, s: P.setFromRow(null) }; throw e; } const s = P.setFromRow(rows[0]); s.row = rows[0] || null; return { s }; }
+  async function shopSet(force) { let rows = []; try { rows = await get('Shop_Settings', null, force); } catch (e) { if (/not found/i.test(e.message)) return { missing: true, s: P.setFromRow(null) }; throw e; } const s = P.setFromRow(rows[0]); s.row = rows[0] || null;
+    if (!s.fulfil) s.fulfil = typeof navBiz === 'function' && navBiz() === 'eshop' ? 'order' : 'stock';   /* online-only businesses buy to order */
+    return { s }; }
   const L = (n, map, force) => get(n, null, force).then(r => r.map(map));
   async function salSet(force) { let rows = []; try { rows = await get('Sal_Settings', null, force); } catch (e) {} return Q.settingsFromRow(rows[0]); }
   async function bundle(force, want) {
@@ -75,9 +77,11 @@
     if (w.cat) { add('prods', L('Shop_Products', P.prodFromRow, force).catch(() => [])); add('cats', L('Shop_Categories', P.catFromRow, force).catch(() => [])); add('cpns', L('Shop_Coupons', P.cpnFromRow, force).catch(() => [])); }
     if (w.stock && window.INVSTORE) { add('items', INVSTORE.items(force).catch(() => [])); add('moves', INVSTORE.moves(force).catch(() => [])); add('whs', INVSTORE.whs(force).catch(() => [])); add('sos', S.list('Sal_Orders', force).then(r => r.map(Q.soFromRow)).catch(() => [])); }
     if (w.fin) add('fin', FU.bundle(force, {}).catch(() => null));
+    if (w.cat || w.pur) add('sups', get('Fin_Suppliers', null, force).then(r => r.map(x => ({ id: String(x.id), name: x.title || '', trn: x.trn || '', email: x.email || '' }))).catch(() => []));
+    if (w.pur && window.PUR) add('pos', S.list('Pur_Orders', force).then(r => r.map(PUR.poFromRow)).catch(() => null));
     if (w.acc) add('accs', accounts(force).catch(() => null));
     await Promise.all(j);
-    if (w.stock) o.free = freeStock(o, o.set);
+    if (w.stock) o.free = o.set.fulfil === 'order' ? null : freeStock(o, o.set);   /* buy to order: no stock check */
     o.orders = (o.orders || []).sort((a, b) => String(b.placedAt).localeCompare(String(a.placedAt)));
     return o;
   }
@@ -277,7 +281,7 @@
     const cu = m.acct && m.acct.cust ? { id: String(m.acct.cust), name: o.customer } : await customerFor(m); o.customerId = cu.id;
     if (m.acct && !m.acct.cust) { try { await A().upd('Shop_Accounts', Number(m.acct.id), { CustomerId: cu.id }); K.drop('Shop_Accounts'); } catch (e) {} }
     /* the sales order (holds the stock for this order) */
-    const ss = await salSet(true), no = await S.next('so', ss.so), lines = ch.quote.lines.map(l => ({ code: l.code, description: l.description, descAr: l.descAr, qty: l.qty, uom: l.uom || '', price: l.price, disc: 0, vat: l.vat, stock: !!l.stock, delivered: 0, invoiced: 0, amount: l.amount }));
+    const ss = await salSet(true), no = await S.next('so', ss.so), lines = ch.quote.lines.map(l => ({ code: l.code, description: l.description, descAr: l.descAr, qty: l.qty, uom: l.uom || '', price: l.price, disc: 0, vat: l.vat, stock: set.fulfil === 'order' ? false : !!l.stock, delivered: 0, invoiced: 0, amount: l.amount }));
     const so = await S.add('Sal_Orders', { Title: no, SoNo: no, CustomerId: cu.id, CustomerName: o.customer, SoDate: today(), DeliveryDate: o.deliveryDate || '', Wh: set.wh || ss.wh, Salesperson: set.salesperson || '', CustRef: 'Web ' + o.no, QtNo: '', Net: o.net, Vat: o.vat, Total: o.total, MaxDisc: 0, LinesJson: JSON.stringify(lines), Status: 'approved', Invoices: '[]', Checks: JSON.stringify({ web: o.no, stock: { ok: !ch.short.length, rows: ch.short.map(s => ({ code: s.code, short: r3(s.need - s.free) })) } }), History: JSON.stringify([{ at: iso(), by: me(), text: 'From the online shop · ' + o.no }]) });
     S.drop('Sal_Orders'); o.soId = String(so.id); o.soNo = no;
     if (ch.coupon) { try { await A().upd('Shop_Coupons', ch.coupon.id, { Used: ch.coupon.used + 1 }); K.drop('Shop_Coupons'); } catch (e) {} }
@@ -419,6 +423,56 @@
     PUBT = setInterval(() => { if (cur() === 'x_shop' && document.visibilityState !== 'hidden' && Date.now() - PUB.at > 15 * 60000) publish('timer'); }, 60000);
   }
 
-  window.SHOP_UI = { accounts, accMatch, accSetStatus, linkAccount, mailAccount, bundle, publish, processInbox, retake, pasteOrder, websiteFiles, waText, zip, ghCfg, ghSet, ghOn, ghTest, ghFlush, GH: () => GH, move, save, track, cancelOrder, receipt, refundEntry, deliveryNote, invoiceDraft, mailCustomer, flow, putFile, fileUrl, photo, shopSet, freeStock, customerFor, PUB: () => PUB, RUN: () => RUN,
+  /* ---------- buy to order: purchase orders to suppliers, then received / shipped by the supplier ---------- */
+  async function purSet() { if (!window.PUR) throw new Error('The purchasing module is not loaded'); let rows = []; try { rows = await get('Pur_Settings', null, true); } catch (e) { throw new Error('Set up Procurement first (RM & PM → Procurement → Settings)'); } return PUR.settingsFromRow(rows[0]); }
+  async function costAccount(set) { if (set.costAccount) return set.costAccount; const b = await FU.bundle(true, {}).catch(() => null), m = b && b.map; return (m && (m.cogs || m.purchases)) || '5100'; }
+  async function sourceOrders(ids, set) {
+    const b = await bundle(true, { cat: 1, stock: 1, pur: 1 }), orders = b.orders.filter(o => ids.includes(o.id) && o.status === 'confirmed'); if (!orders.length) throw new Error('Choose confirmed orders');
+    const plan = P.sourcingGroups(orders, b.prods); if (plan.missing.length) throw new Error('No supplier for: ' + plan.missing.map(x => x.code + ' (' + x.order + ')').join(', ') + ' — open the product and choose its supplier');
+    const ps = await purSet(), acc = await costAccount(set), made = [], O = new Map(orders.map(o => [o.no, o]));
+    for (const g of plan.groups) {
+      const no = await S.next('po', ps.po), lines = P.poLinesFor(g, acc), t = PUR.totals(lines), su = (b.sups || []).find(x => x.id === g.supplierId) || {};
+      const addr = g.orders.map(n => { const o = O.get(n), a = o.address || {}, drop = g.lines.some(l => l.order === n && l.drop); return drop ? `${n}: deliver to ${o.customer} · +${o.phone} · ${[a.line, a.landmark, o.area, (P.EMIRATES[o.emirate] || [o.emirate])[0]].filter(Boolean).join(', ')}${o.payMethod === 'cod' && o.payStatus !== 'paid' ? ' · COLLECT ' + n2(o.total) + ' ' + (set.currency || 'AED') + ' (cash on delivery)' : ''}` : `${n}: deliver to our address`; }).join('\n');
+      const due = new Date(Date.now() + Math.max(1, g.lead || 1) * 864e5).toISOString().slice(0, 10);
+      const r = await S.add('Pur_Orders', { Title: no, PoNo: no, PoDate: today(), SupplierId: g.supplierId, SupplierName: g.supplier, SupplierTrn: su.trn || '', Department: 'Online shop', DeliveryDate: due, DeliverTo: g.drop ? 'Customers (drop-ship)' : (set.wh || ps.wh || 'Our address'), PayTerms: '', Status: set.poMode === 'draft' ? 'draft' : 'approved', Requester: me(),
+        Net: t.net, Vat: t.vat, Total: t.total, LinesJson: JSON.stringify(lines), Terms: 'Back-to-back purchase for web orders ' + g.orders.join(', ') + '\n' + addr, History: JSON.stringify([{ at: iso(), by: me(), text: 'Made from web orders ' + g.orders.join(', ') + (set.poMode === 'draft' ? ' — waiting for approval' : ' — approved by the shop rule') }]) });
+      made.push({ no, id: Number(r.id), supplierId: g.supplierId, supplier: g.supplier, email: su.email, lines, total: t.total, orders: g.orders, drop: g.drop, due, addr });
+    }
+    S.drop('Pur_Orders');
+    for (const o of orders) { const pos = made.filter(m => m.orders.includes(o.no)), cost = r2(plan.groups.reduce((s2, g) => s2 + g.lines.filter(l => l.order === o.no).reduce((x, l) => x + l.cost, 0), 0));
+      o.checks = Object.assign({}, o.checks, { src: { pos: pos.map(m => ({ no: m.no, id: m.id, supplier: m.supplier, due: m.due })), drop: P.orderDrop(o, b.prods), cost, at: iso() } });
+      o.timeline = (o.timeline || []).concat([Object.assign(P.tl('sourcing', 'Purchase order ' + pos.map(m => m.no + ' → ' + m.supplier).join(', '), ''), { internal: 1 })]);
+      await move(o, 'sourcing', set); }
+    if (set.mailPo && set.poMode !== 'draft') for (const m of made) await mailPo(m, set);
+    return made;
+  }
+  async function mailPo(m, set) {
+    if (!m.email || typeof mailSend_send !== 'function') return;
+    const rows = m.lines.map(l => `<tr><td style="padding:6px 8px;border-bottom:1px solid #eee">${esc(l.description)}</td><td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right">${fq(l.qty)} ${esc(l.uom || '')}</td><td style="padding:6px 8px;border-bottom:1px solid #eee;text-align:right">${n2(l.price)}</td></tr>`).join('');
+    const html = `<div style="font-family:Segoe UI,Tahoma,Arial,sans-serif;max-width:640px;color:#1f2937"><h2 style="margin:0 0 6px">Purchase order ${esc(m.no)}</h2><p>From <b>${esc(set.shopName)}</b> · ${esc(today())} · please deliver by <b>${esc(m.due)}</b>.</p>
+      <table style="width:100%;border-collapse:collapse;font-size:14px"><tr style="background:#f1f5f9"><th style="text-align:left;padding:6px 8px">Item</th><th style="text-align:right;padding:6px 8px">Qty</th><th style="text-align:right;padding:6px 8px">Unit price excl. VAT</th></tr>${rows}</table>
+      <p style="margin-top:12px"><b>Total incl. VAT: ${n2(m.total)} ${esc(set.currency || 'AED')}</b></p><h3 style="margin:16px 0 6px;font-size:15px">Delivery</h3><pre style="font:inherit;white-space:pre-wrap;background:#f8fafc;padding:10px;border-radius:8px">${esc(m.addr)}</pre>
+      <p style="color:#64748b;font-size:13px">Please reply to confirm, and send the tracking number when shipped. Your tax invoice should quote ${esc(m.no)}.</p></div>`;
+    try { await mailSend_send({ to: m.email, subject: 'Purchase order ' + m.no + ' · ' + set.shopName, html, noSave: true }); } catch (e) { console.warn('[shop] PO e-mail', e.message); }
+  }
+  /* the supplier delivered: a goods receipt on the PO lines of this order (no stock — they are sold already),
+     then ready for our delivery team, or — drop-ship — on the way with the supplier's courier */
+  async function supplierDone(o, set, ref) {
+    const src = (o.checks || {}).src || {}; if (!(src.pos || []).length) throw new Error(o.no + ' has no purchase order'); const ps = await purSet();
+    const pos = (await S.list('Pur_Orders', true)).map(PUR.poFromRow);
+    for (const x of src.pos) { const p = pos.find(y => y.id === x.id); if (!p) continue; if (!['approved', 'sent', 'partial'].includes(p.status)) throw new Error('Purchase order ' + p.no + ' is ' + p.status + (p.status === 'draft' || p.status === 'pending' ? ' — approve it first' : ''));
+      const q = p.lines.map(l => l.ref === o.no ? r3(num(l.qty) - num(l.received)) : 0); if (!q.some(v => v > 0)) continue;
+      const no = await S.next('grn', ps.grn), lines = p.lines.map((l, i) => Object.assign({}, l, { received: r3(num(l.received) + q[i]) })), np = Object.assign({}, p, { lines, status: 'sent' }), val = r2(p.lines.reduce((s2, l, i) => s2 + q[i] * num(l.price), 0));
+      await S.add('Pur_Receipts', { Title: no, GrnNo: no, PoId: String(p.id), PoNo: p.no, GrnDate: today(), Wh: src.drop ? 'drop-ship' : (set.wh || ''), StockDoc: '', DeliveryNote: str(ref), ReceivedBy: me(), Value: val, LinesJson: JSON.stringify(q.map((v, i) => ({ i, qty: v })).filter(z => z.qty)), Notes: (src.drop ? 'Delivered by the supplier to the customer of ' : 'Received for ') + 'web order ' + o.no });
+      let h = Array.isArray(p.history) ? p.history : []; if (!h.length && typeof p.history === 'string') { try { h = JSON.parse(p.history || '[]'); } catch (e) {} } if (!Array.isArray(h)) h = [];
+      await S.upd('Pur_Orders', p.id, { LinesJson: JSON.stringify(lines), Status: PUR.poStatus(np), History: JSON.stringify(h.concat([{ at: iso(), by: me(), text: 'Received ' + no + ' for web order ' + o.no }])) }); }
+    S.drop('Pur_Orders', 'Pur_Receipts');
+    if (o.payStatus === 'paid') await invoiceDraft(o);
+    o.checks = Object.assign({}, o.checks, { src: Object.assign({}, src, { done: iso(), ref: str(ref) }) });
+    if (src.drop) return move(o, 'out_for_delivery', set, { driver: (src.pos[0] || {}).supplier || 'Supplier', vehicle: str(ref) ? 'Tracking ' + str(ref) : '' });
+    return move(o, 'released', set);
+  }
+
+  window.SHOP_UI = { sourceOrders, supplierDone, mailPo, accounts, accMatch, accSetStatus, linkAccount, mailAccount, bundle, publish, processInbox, retake, pasteOrder, websiteFiles, waText, zip, ghCfg, ghSet, ghOn, ghTest, ghFlush, GH: () => GH, move, save, track, cancelOrder, receipt, refundEntry, deliveryNote, invoiceDraft, mailCustomer, flow, putFile, fileUrl, photo, shopSet, freeStock, customerFor, PUB: () => PUB, RUN: () => RUN,
     h: { pill, payPill, emName, fq, tm, errs, warns, clear, users, uname, busy, needSetup, refresh, screen, b64ToBlob } };
 })();

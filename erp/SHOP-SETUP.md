@@ -111,6 +111,28 @@ Customers can create an account on the shop. Settings → **Customer accounts**:
 4. Paste the new gateway code (`shop-gateway/orbit-shop-gateway.js`, version 1.1.0) → Deploy. Opening the Worker address now shows `"accounts": true`.
 5. ORBIT → Online Shop → 👥 Customers → **Create the missing shop lists** (adds `Shop_Accounts`, once). Then ⚙️ Settings → Customer accounts → choose the options → Save (publishes).
 
+## 2C · Online-only business — buy to order (no stock)
+
+For a shop that keeps **no stock** and buys each order from a supplier (including drop-ship, where the supplier delivers straight to the customer).
+
+**Set-up (once)**
+1. Side panel → business type **🛍 Online shop — buy to order (no stock)**. Inventory and warehouse pages disappear; Online Shop → **Order sourcing** appears. (Any other business type can also use buy to order — step 3.)
+2. **Procurement** (RM & PM → Procurement → Settings → Set up) and your **suppliers** (Finance → Suppliers, with their e-mail).
+3. Online Shop → ⚙️ Settings → **Fulfilment = Buy to order**: purchase orders *approved at once* (fast) or *drafts for approval*; the **cost of web sales** account (e.g. 5100 Cost of goods sold); e-mail each PO to the supplier (yes / no) → Save.
+4. Products → **＋ New product** (code, name, unit, VAT — no inventory page needed), then on each product: **supplier, supplier's code, buy price excl. VAT, days to deliver, who delivers (we / the supplier = drop-ship), can be ordered now**. ORBIT shows the margin as you type. Save & publish.
+
+**What the customer sees:** "Ships in N day(s)" instead of stock; products switched off show "Not available now". No stock check at checkout.
+
+**Daily work — Online Shop → 🧾 Order sourcing**
+| Tab | What you do |
+|---|---|
+| 🛒 To buy | Confirmed web orders, and the purchase orders they will make (one per supplier, cost / sale / margin). Tick orders (or all) → **Create purchase orders**. Each PO line names its web order; drop-ship POs carry the customer's delivery address (and "COLLECT … AED" for cash on delivery). The supplier gets the PO by e-mail. Orders move to **Ordered from supplier**. |
+| ⏳ With suppliers | Open an order when the supplier delivers: **📦 Received from the supplier** (goods came to you → "Ready for delivery" → Web Deliveries as usual) or, for drop-ship, **🚚 Supplier shipped to the customer** with the courier / tracking number. A goods receipt is made on the PO (no stock), so the supplier's bill matches in Procurement. Late POs are flagged. |
+| 🚚 Drop-ship on the way | **✓ Delivered** when the customer has it. |
+| 💹 Margin | Per order: sale excl. VAT − buy price = margin and %, with totals. |
+
+**Accounting:** the PO lines go to the cost-of-web-sales account (no inventory), the supplier's bill is entered against the PO in Procurement (3-way match), the sale goes through the sales order and e-invoice as before. Cash on delivery collected by the supplier's courier is recorded in Finance → Web payments.
+
 ## 2 · Or: the Power Automate flow (Premium licence for the HTTP trigger)
 
 Create an **Instant cloud flow → "When an HTTP request is received"**.

@@ -30,12 +30,12 @@ const NAV_CEN_KEY = LS_BASE + '_navcentral', navCentral = () => { const c = navJ
 const NAV_BIZ = [['all', 'All modules (incl. NFPC Operations)', '🧩'], ['mfg', 'Manufacturing', '🏭'], ['con', 'Construction / contracting', '🏗'], ['trd', 'Trading / distribution', '📦'], ['eshop', 'Online shop — buy to order (no stock)', '🛍'], ['svc', 'Services', '🧑‍💼'], ['food', 'Food & restaurant', '🍽'], ['vend', 'Vending', '🥤'], ['print', 'Printing & typing centre', '🖨'], ['nfpc', 'NFPC (all modules + NFPC Operations)', '🥛'], ['allx', 'All modules except NFPC Operations', '🧩']];
 const NAV_DEPTS = (() => { const S = (name, items, biz) => ({ name, items, biz: biz || '*' }), G = (name, subs, items) => ({ name, items: items || [], subs: subs || [], collapsed: true });
   const STOCK = 'mfg con trd food vend print nfpc', MAKE = 'mfg food print nfpc', VEH = 'mfg con trd food vend nfpc';
-  return { v: 1, dept: 1, groups: [
+  return { v: 1, dept: 1, nfpc: 1, groups: [
     G('🔗 Integration', [S('Data', ['uploader', 'exporter', 'emailer', 'editor']), S('Automation', ['scheduler', 'scheduler-upload']), S('List Analytics', ['listan']), S('Sources & destinations', ['uploaddest']), S('API', ['api'])]),
     G('🛒 RM & PM', [S('Procurement', ['pur-home', 'pur-req', 'pur-rfq', 'pur-po', 'pur-set'])]),
     G('🏭 Production', [S('Manufacturing', ['mfg-bom', 'mfg-mo'], MAKE), S('Workshop', ['eqw'], 'mfg con vend nfpc')]),
     G('📋 Demand & Planning', [S('Budgets', ['bud-list', 'bud-rep'])]),
-    G('🏬 Warehouse', [S('Inventory', ['inv-home', 'inv-items', 'inv-move', 'inv-rep', 'inv-set'], STOCK), S('Online orders', ['shop-wh'], STOCK)]),
+    G('🏬 Warehouse', [S('Inventory', ['inv-home', 'inv-items', 'inv-move', 'inv-rep', 'inv-3d', 'inv-set'], STOCK), S('Online orders', ['shop-wh'], STOCK)]),
     G('🚚 Distributions', [S('Sales & Marketing', ['sal-home', 'sal-crm', 'sal-qt', 'sal-so', 'sal-cust', 'sal-mkt', 'sal-mail', 'sal-web', 'sal-tgt', 'sal-set']), S('Online Shop', ['shop', 'shop-src', 'shop-del'])]),
     G('🧮 Finance', [S('Accounts', ['fin-home', 'fin-jv', 'fin-bill', 'fin-pay', 'shop-pay', 'fin-rep', 'fin-coa', 'fin-sup', 'fin-rec', 'fin-set']), S('E-Invoicing', ['einv-new', 'einv-list', 'einv-inbox', 'einv-cust', 'einv-prod', 'einv-vat', 'einv-set']), S('Fixed Assets', ['fa-reg', 'fa-dep', 'fa-rep', 'fa-set'])]),
     G('🚛 Fleet', [S('Fleet', ['flt', 'md-trk', 'md-trl'], VEH)]),
@@ -47,13 +47,25 @@ const NAV_DEPTS = (() => { const S = (name, items, biz) => ({ name, items, biz: 
       S('RMPM warehouse', ['rmp', 'md-rmi', 'md-rmu'], 'nfpc'), S('Staff attendance & roster', ['att', 'otrules', 'otr', 'otapp', 'otreq', 'otrep', 'roster', 'brkplan', 'leaveplan'], 'nfpc'), S('FOC vouchers', ['foc'], 'nfpc'),
       S('Management reports', ['mgt', 'mgw', 'whu', 'whdu', 'whtmp', 'opa'], 'nfpc'), S('Item master', ['md-inv', 'md-uom'], 'nfpc')])
   ] }; })();
+/* NFPC pages together: layouts saved before build 537 (no "nfpc" mark) have NFPC pages spread over many groups (Operation Director, Warehouse WMS,
+   Planning Dept., Staff Attendance…). They all move into ONE "🥛 NFPC Operations" folder with its subgroups; groups left empty disappear and
+   the other pages stay where the user put them. Saving the layout afterwards keeps whatever the user does next. */
+function navNfpcOne(l, force) {
+  if (!l || !Array.isArray(l.groups) || (l.nfpc && !force)) return l;
+  const src = NAV_DEPTS.groups.find(g => /NFPC/i.test(g.name)); if (!src) return l;
+  const all = new Set(src.subs.flatMap(x => x.items)), out = JSON.parse(JSON.stringify(l)), old = out.groups.find(g => g.name === src.name);
+  out.groups.forEach(g => { g.items = (g.items || []).filter(v => !all.has(v)); g.subs = (g.subs || []).map(x => Object.assign(x, { items: (x.items || []).filter(v => !all.has(v)) })).filter(x => x.items.length); });
+  out.groups = out.groups.filter(g => g !== old && (g.items.length || g.subs.length));
+  out.groups.push({ id: 'gnfpc', name: src.name, items: [], subs: src.subs.map((x, k) => ({ id: 'gnfpc_s' + k, name: x.name, items: x.items.slice(), collapsed: true })), collapsed: old ? !!old.collapsed : true });
+  out.nfpc = 1; return out;
+}
 const NAV_BIZ_KEY = LS_BASE + '_biztype', NAV_BIZ_DEFAULT = (typeof window !== 'undefined' && window.ORBIT_BIZ_DEFAULT) || 'all';
 const navBiz = () => { const c = navCentral(); return (c && c.biz) || localStorage.getItem(NAV_BIZ_KEY) || NAV_BIZ_DEFAULT; };
 /* views hidden for a business type: every view of a department subgroup whose list does not include it (views not in the department menu are never hidden) */
 function navHiddenFor(biz) { const out = new Set(); if (biz === 'nfpc' || biz === 'all') return out; NAV_DEPTS.groups.forEach(g => (g.subs || []).forEach(sg => { const ok = sg.biz === '*' ? true : biz === 'allx' ? sg.biz !== 'nfpc' : sg.biz.split(' ').includes(biz); if (!ok) sg.items.forEach(v => out.add(v)); })); return out; }
 /* layouts saved before the department menu (no "dept" mark) are ignored, so the department folders show even when an older layout was saved here or on SharePoint */
 const navOk = l => l && l.dept ? l : null;
-const navLayout = () => { const c = navOk(navCentral()), lay = navReconcile((c && c.force ? c : null) || navOk(navJ(navUserKey())) || c || navOk(navJ(NAV_DEF_KEY)) || NAV_DEPTS), hid = navHiddenFor(navBiz());
+const navLayout = () => { const c = navOk(navCentral()), lay = navReconcile(navNfpcOne((c && c.force ? c : null) || navOk(navJ(navUserKey())) || c || navOk(navJ(NAV_DEF_KEY)) || NAV_DEPTS)), hid = navHiddenFor(navBiz());
   if (hid.size) lay.groups.forEach(g => { g.items = g.items.filter(v => !hid.has(v)); (g.subs || []).forEach(sg => { sg.items = sg.items.filter(v => !hid.has(v)); }); });
   return lay; };
 function navSetBiz(biz) { try { localStorage.setItem(NAV_BIZ_KEY, biz); } catch (e) {} const c = navCentral(); if (c) navW(NAV_CEN_KEY, Object.assign({}, c, { biz })); navSet.draft = null; navApply(true); try { navSetRender(); } catch (e) {} }
@@ -119,8 +131,9 @@ function navSetInit() {
     else if (a === 'iup' && ii > 0) [arr[ii - 1], arr[ii]] = [arr[ii], arr[ii - 1]]; else if (a === 'idn' && ii < arr.length - 1) [arr[ii + 1], arr[ii]] = [arr[ii], arr[ii + 1]]; navSetRender(); });
   const SUBH = { uploader: 'Import / Export', exporter: 'Import / Export', emailer: 'Share & Edit', editor: 'Share & Edit', warehouse: 'Allocation & Picking', incupload: 'Allocation & Picking', wmv: 'Stock Movements', smv: 'Stock Movements', dailytracker: 'Tracking', rmp: 'RMPM', foc: 'FOC Vouchers', mdp: 'Milco', flt: 'Fleet', eqw: 'Workshop', locsign: 'Locations', logplan: 'Trips & Demand', fddemand: 'Trips & Demand', fdplan: 'F&D', fdlog: 'F&D', roster: 'Roster', brkplan: 'Planning Tools', leaveplan: 'Planning Tools', att: 'Attendance', otrules: 'Attendance', mgt: 'Daily Report', mgw: 'Daily Report', profiles: 'Access', users: 'Access', notifications: 'System', uploaddest: 'System', settings: 'System', help: 'Support', planning: 'Dashboards', dailyplan: 'Dashboards', listan: 'Analytics', prj: 'Projects', scheduler: 'Scheduling' };
   q('#navSetAuto').addEventListener('click', () => { let n = 0; navSet.draft.groups.forEach(g => { g.subs = g.subs || []; const all = [...g.items]; if (all.length < 2) return; const by = new Map(); all.forEach(v => { const k = SUBH[v]; if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(v); } }); if (by.size < 1) return; by.forEach((items, k) => { if (items.length < 1) return; let sg = g.subs.find(x => x.name === k); if (!sg) { sg = { id: 's' + Date.now() + n, name: k, items: [], collapsed: false }; g.subs.push(sg); n++; } items.forEach(v => { g.items.splice(g.items.indexOf(v), 1); sg.items.push(v); }); }); }); navSetRender(); st('✨ ' + n + ' subgroups suggested — adjust them if you like, then press “Save for me”.'); });
+  const nb = q('#navSetNfpc'); if (nb) nb.addEventListener('click', () => { navSet.draft = navReconcile(navNfpcOne(navSet.draft, true)); navSetRender(); st('🥛 All NFPC pages are now in one group — press Save to keep it.'); });
   q('#navSetAdd').addEventListener('click', () => { navSet.draft.groups.push({ id: 'g' + Date.now(), name: 'New group', items: [], subs: [], collapsed: false }); navSetRender(); });
-  const clean = () => { const d = Object.assign(JSON.parse(JSON.stringify(navSet.draft)), { dept: 1 }); d.groups.forEach(g => { g.name = (g.name || '').trim() || 'Group'; (g.subs || []).forEach(x => { x.name = (x.name || '').trim() || 'Subgroup'; }); }); return d; };
+  const clean = () => { const d = Object.assign(JSON.parse(JSON.stringify(navSet.draft)), { dept: 1, nfpc: 1 }); d.groups.forEach(g => { g.name = (g.name || '').trim() || 'Group'; (g.subs || []).forEach(x => { x.name = (x.name || '').trim() || 'Subgroup'; }); }); return d; };
   q('#navSetSave').addEventListener('click', () => { navW(navUserKey(), clean()); const c = {}; navW(NAV_COL_KEY, c); navApply(true); st('✅ Saved for your account.'); addActivity('settings', 'Side-panel layout saved'); });
   q('#navSetDefault').addEventListener('click', () => { if (!isAdmin()) { st('Only an administrator can set the default.'); return; } const lay = clean(); navW(NAV_DEF_KEY, lay); st('Saved here — publishing to SharePoint…'); navCentralSave(lay, !!(q('#navSetForce') || {}).checked).then(() => { st('✅ Saved for ALL users (SharePoint list ' + TP_LIST + ', item ' + NAV_ITEM + ')' + ((q('#navSetForce') || {}).checked ? ' — it also replaces personal layouts.' : '; users with their own layout keep it.')); navApply(true); }).catch(er => st('⚠ Saved in this browser only — ' + er.message)); addActivity('settings', 'Default side-panel layout saved'); });
   q('#navSetPull').addEventListener('click', async () => { st('Loading…'); const ok = await navPull(false); navSet.draft = null; navSetRender(); st(ok ? '✔ Central layout loaded.' : 'No central layout loaded.'); });

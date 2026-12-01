@@ -32,6 +32,7 @@
     'inv-rep': ['x_invrep', 'Stock Reports', 'On hand, valuation, stock card, movements, reorder, stock vs ledger', 'Inventory & Manufacturing'],
     'mfg-bom': ['x_mfgbom', 'Bills of Materials', 'Components, scrap and conversion cost per batch', 'Inventory & Manufacturing'],
     'mfg-mo': ['x_mfgmo', 'Production Orders', 'Plan, release materials, complete into finished goods', 'Inventory & Manufacturing'],
+    'inv-3d': ['x_inv3d', '3D Warehouse', 'Racks, bins and pallets of each warehouse — layout, placement and live stock in 3D', 'Inventory & Manufacturing'],
     'inv-set': ['x_invset', 'Inventory Settings', 'Warehouses, posting accounts, ORBIT link', 'Inventory & Manufacturing'],
     'bud-list': ['x_budlist', 'Budgets', 'By account and cost centre, month by month', 'Budgets & Fixed Assets'],
     'bud-rep': ['x_budrep', 'Budget vs Actual', 'Ledger actuals against the budget, ORBIT project budgets', 'Budgets & Fixed Assets'],

@@ -52,6 +52,7 @@
     Inv_Docs: ['DocNo', 'DocType', 'DocDate', 'Ref', 'Party', 'Memo', 'Status', 'PostId', 'JournalNo', 'SrcRef', 'Account', 'PostedBy', 'PostedAt'].map(T).concat([N('Value'), M('LinesJson'), M('History')]),
     Inv_Moves: ['DocId', 'PostId', 'MoveDate', 'DocNo', 'DocType', 'ItemCode', 'Wh', 'Ref', 'SrcList', 'SrcId'].map(T).concat(['Qty', 'UnitCost', 'Value'].map(N)),
     Inv_BOM: ['ProductCode', 'Version', 'Active', 'Notes'].map(T).concat(['OutputQty', 'LabourCost', 'OverheadCost'].map(N)).concat([M('Components')]),
+    Inv_Layout3D: ['Wh'].map(T).concat([M('LayoutJson'), M('Placement')]),   /* 3D warehouse: one row per warehouse (see 79i3-wh3d-core.js) */
     Inv_ProdOrders: ['OrderNo', 'ProductCode', 'BomId', 'Status', 'PlanDate', 'DoneDate', 'OutWh', 'MatWh', 'IssueDoc', 'OutputDoc', 'Notes'].map(T).concat(['PlanQty', 'DoneQty', 'IssueValue', 'OutputValue', 'Conversion'].map(N)).concat([M('Components'), M('History')]),
   };
   const LIST_NAMES = Object.keys(LISTS);

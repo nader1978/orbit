@@ -77,7 +77,7 @@ Then *Settings → Variables and Secrets* → add:
 | `CLIENT_ID` | Application (client) ID |
 | `CLIENT_SECRET` | the secret value — type **Secret** |
 | `SITE_URL` | your SharePoint site, e.g. `https://company.sharepoint.com/sites/ERP` |
-| `ALLOWED_ORIGIN` | your website, e.g. `https://orbit.alnajjar.in` |
+| `ALLOWED_ORIGIN` | **required for safety** — your own site addresses, comma-separated, e.g. `https://orbit.alnajjar.in` (card payments may only return to these; other websites cannot call the gateway). See SECURITY.md |
 | card (optional) | `CARD_PROVIDER` = `stripe` / `ngenius` / `telr` and its keys: `STRIPE_SECRET` · `NGENIUS_API_KEY`, `NGENIUS_OUTLET`, `NGENIUS_HOST` · `TELR_STORE`, `TELR_KEY`, `TELR_TEST` (keys as **Secret**) |
 
 Open `https://orbit-shop-gateway.<your-name>.workers.dev/` — it must show `"ok": true`.

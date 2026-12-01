@@ -151,7 +151,7 @@ function u_renderTargets() {
       </div>
       <div class="target-body">
         <div class="form-group"><label>List Name <span class="hint">— searchable</span></label><div class="target-list-picker" data-id="${t.id}"></div></div>
-        <div class="form-group"><label>Row Filter <span class="hint">(optional JS expression)</span></label><input type="text" class="target-filter" data-id="${t.id}" value="${escapeHtml(t.filter || '')}" placeholder='e.g. row.Action_Type === "Receive"' /></div>
+        <div class="form-group"><label>Row Filter <span class="hint">(optional, e.g. row.Status === "Active" &amp;&amp; row.Qty &gt; 0)</span></label><input type="text" class="target-filter" data-id="${t.id}" value="${escapeHtml(t.filter || '')}" placeholder='e.g. row.Action_Type === "Receive"' /></div>
         <div class="text-sm mt-2">${t.columns.length ? `✓ ${t.columns.length} writable columns loaded` : '⚠ Columns not loaded yet'}</div>
       </div>`;
     card.querySelector('.target-header').addEventListener('click', (e) => { if (e.target.closest('button')) return; uploadState.activeTargetId = t.id; u_renderTargets(); u_renderMappingTable(); });
@@ -293,7 +293,31 @@ $('resetMappingBtn').addEventListener('click', () => { const t = uploadState.tar
 $('autoMapBtn').addEventListener('click', () => { const t = uploadState.targets.find(x => x.id === uploadState.activeTargetId); if (!t) return; u_autoMapTarget(t); u_renderMappingTable(); u_refreshUploadBtn(); });
 function u_saveMappingForList(listName, mapping) { try { localStorage.setItem(profileKey('map_' + listName.toLowerCase()), JSON.stringify(mapping)); } catch (e) {} }
 function u_loadSavedMapping(listName) { try { const raw = localStorage.getItem(profileKey('map_' + listName.toLowerCase())); return raw ? JSON.parse(raw) : {}; } catch (e) { return {}; } }
-function rowMatchesFilter(row, filterExpr) { if (!filterExpr || !filterExpr.trim()) return true; try { return Boolean(new Function('row', `return (${filterExpr});`)(row)); } catch (err) { return false; } }
+/* Row filter: a SAFE expression language (no code is run). Supports  row.Field / row["Field"],  === !== == != > < >= <=,
+   && || ! ( ),  strings "..." '...', numbers, true false null,  and  row.Field.includes("x") / .startsWith / .endsWith. */
+const ROWF_CACHE = new Map();
+function rowFilterCompile(src) {
+  const T = [], re = /\s*(?:(\d+(?:\.\d+)?)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(===|!==|==|!=|>=|<=|&&|\|\||[()!<>.,\[\]])|([A-Za-z_$][\w$]*))/y;
+  let i = 0; src = String(src).trim();
+  while (i < src.length) { re.lastIndex = i; const m = re.exec(src); if (!m || m.index !== i) throw new Error('Filter: cannot read "' + src.slice(i, i + 12) + '"'); i = re.lastIndex;
+    if (m[1]) T.push({ t: 'v', v: Number(m[1]) }); else if (m[2]) T.push({ t: 'v', v: m[2].slice(1, -1).replace(/\\(.)/g, '$1') }); else if (m[3]) T.push({ t: m[3] }); else T.push({ t: 'id', v: m[4] }); while (/\s/.test(src[i] || '')) i++; }
+  let k = 0; const peek = () => T[k] || {}, eat = t => { if (peek().t !== t) throw new Error('Filter: expected ' + t); return T[k++]; };
+  const OR = () => { let l = AND(); while (peek().t === '||') { k++; const a = l, b = AND(); l = r => a(r) || b(r); } return l; };
+  const AND = () => { let l = CMP(); while (peek().t === '&&') { k++; const a = l, b = CMP(); l = r => a(r) && b(r); } return l; };
+  const OPS = { '===': (a, b) => a === b, '!==': (a, b) => a !== b, '==': (a, b) => a == b, '!=': (a, b) => a != b, '>': (a, b) => a > b, '<': (a, b) => a < b, '>=': (a, b) => a >= b, '<=': (a, b) => a <= b }; // eslint-disable-line eqeqeq
+  const CMP = () => { const l = UN(); const op = peek().t; if (OPS[op]) { k++; const r2 = UN(), f = OPS[op]; return r => f(l(r), r2(r)); } return l; };
+  const UN = () => { if (peek().t === '!') { k++; const x = UN(); return r => !x(r); } if (peek().t === '(') { k++; const x = OR(); eat(')'); return x; } return VAL(); };
+  const VAL = () => { const x = T[k++] || {}; if (x.t === 'v') { const v = x.v; return () => v; }
+    if (x.t === 'id' && x.v === 'true') return () => true; if (x.t === 'id' && x.v === 'false') return () => false; if (x.t === 'id' && x.v === 'null') return () => null;
+    if (x.t === 'id' && x.v === 'row') { let field; if (peek().t === '.') { k++; field = eat('id').v; } else { eat('['); const f = T[k++]; if (!f || f.t !== 'v') throw new Error('Filter: row[...] needs a name'); field = String(f.v); eat(']'); }
+      if (/^(__proto__|constructor|prototype)$/.test(field)) throw new Error('Filter: not allowed');
+      let get = r => (r && Object.prototype.hasOwnProperty.call(r, field) ? r[field] : undefined);
+      if (peek().t === '.') { k++; const fn = eat('id').v; if (!['includes', 'startsWith', 'endsWith'].includes(fn)) throw new Error('Filter: only includes / startsWith / endsWith'); eat('('); const arg = UN(); eat(')'); const g0 = get; get = r => String(g0(r) == null ? '' : g0(r))[fn](String(arg(r))); }
+      return get; }
+    throw new Error('Filter: unexpected ' + (x.v || x.t || 'end')); };
+  const f = OR(); if (k !== T.length) throw new Error('Filter: unexpected ' + (peek().v || peek().t)); return f;
+}
+function rowMatchesFilter(row, filterExpr) { if (!filterExpr || !filterExpr.trim()) return true; try { let f = ROWF_CACHE.get(filterExpr); if (!f) { f = rowFilterCompile(filterExpr); ROWF_CACHE.set(filterExpr, f); } return Boolean(f(row)); } catch (err) { return false; } }
 function u_refreshUploadBtn() {
   const hasRows = uploadState.parsedRows.length > 0;
   const hasUsableTarget = uploadState.targets.some(t => t.listId && t.columns.length > 0 && Object.values(t.mapping || {}).some(v => v && v !== SKIP_VALUE));

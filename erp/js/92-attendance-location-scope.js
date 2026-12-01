@@ -41,8 +41,8 @@
   }
   try {
     const defs = [['atRefresh', 0], ['atLoad', 1], ['atListLoad', 1], ['atSpLoad', 1], ['a2ELoad', 1]];
-    defs.forEach(([n, post]) => { const f = eval('typeof ' + n + " === 'function' ? " + n + ' : null'); if (!f) return; const w = function () { if (!post) { try { apply(); } catch (e) { } } const r = f.apply(this, arguments); const fin = () => { try { apply(); if (n === 'a2ELoad' && document.querySelector('#view-att.active')) atRefresh(true); } catch (e) { } }; if (post) { if (r && typeof r.then === 'function') return r.then(x => { fin(); return x; }); fin(); } return r; }; eval(n + ' = w'); });
-    if (typeof atSpSave === 'function') { const f = atSpSave; eval('atSpSave = async function () { if (locScoped() && full) throw new Error("Your view is limited to your location — the shared attendance file is saved by an admin only."); return f.apply(this, arguments); }'); }
+    defs.forEach(([n, post]) => { const f = typeof window[n] === 'function' ? window[n] : null; if (!f) return; const w = function () { if (!post) { try { apply(); } catch (e) { } } const r = f.apply(this, arguments); const fin = () => { try { apply(); if (n === 'a2ELoad' && document.querySelector('#view-att.active')) atRefresh(true); } catch (e) { } }; if (post) { if (r && typeof r.then === 'function') return r.then(x => { fin(); return x; }); fin(); } return r; }; window[n] = w; });
+    if (typeof atSpSave === 'function') { const f = atSpSave; window.atSpSave = async function () { if (locScoped() && full) throw new Error("Your view is limited to your location — the shared attendance file is saved by an admin only."); return f.apply(this, arguments); }; }
   } catch (e) { console.error('attendance location scope', e); }
   document.querySelectorAll('.nav-item[data-view="att"],.nav-item[data-view="otr"],.nav-item[data-view="mgt"]').forEach(n => n.addEventListener('click', () => setTimeout(() => { try { apply(); } catch (e) { } }, 60)));
   window.atLocApply = apply;

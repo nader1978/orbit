@@ -19,33 +19,40 @@
    Same messages as the Power Automate flow, so ORBIT and the website work with either.
    Settings (Cloudflare → Worker → Settings → Variables and Secrets):
      TENANT_ID, CLIENT_ID, CLIENT_SECRET (secret), SITE_URL (https://<tenant>.sharepoint.com/sites/<site>)
-     optional: ALLOWED_ORIGIN (your shop address, e.g. https://orbit.alnajjar.in), LIBRARY_PATH (default "OrbitShop")
+     ALLOWED_ORIGIN (strongly advised): your own site addresses, comma-separated, e.g. https://orbit.alnajjar.in — only these
+       may call the shop messages from a browser, and card payments may only return there. LIBRARY_PATH (default "OrbitShop")
+     security (optional): RATE_LIMITER (a Cloudflare Rate Limiting binding — limits across all copies of the Worker),
+       ALLOW_PRIVATE_URLS = 1 only if a connector really must call a private / local address (Node server on your network)
      card (optional): CARD_PROVIDER = stripe | ngenius | telr
        stripe:  STRIPE_SECRET (secret)
        ngenius: NGENIUS_API_KEY (secret), NGENIUS_OUTLET, NGENIUS_HOST (api-gateway.sandbox.ngenius-payments.com for tests)
        telr:    TELR_STORE, TELR_KEY (secret), TELR_TEST = 1 for tests
+     ORBIT API (optional, version 2): see "ORBIT API v1" further down — /api/v1/…, Cron Trigger * * * * *, API_MAILBOX, CONN_… secrets
      customer accounts (optional): SHOP_MAILBOX (the mailbox that sends the codes, e.g. shop@yourcompany.com — the app needs
        the Microsoft Graph application permission Mail.Send), SESSION_SECRET (secret, 32+ random characters)
    ============================================================ */
-const VERSION = '1.1.0';
+const VERSION = '2.1.0';
 let TOKEN = null, SITE = null, LISTS = {};
 const HITS = new Map();   /* simple per-address limit inside one Worker instance */
 
 export default {
-  async fetch(request, env) {
-    const cors = { 'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Vary': 'Origin' };
+  async scheduled(event, env, ctx) { ctx.waitUntil(runJobs(env)); },   /* Cron Trigger: webhooks, connector flows, exports */
+  async fetch(request, env, ctx) {
+    const reqUrl = new URL(request.url), isApi = reqUrl.pathname === '/api' || reqUrl.pathname.startsWith('/api/');
+    const cors = Object.assign({ 'Access-Control-Allow-Origin': isApi ? '*' : corsOrigin(env, request), 'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key, X-API-Key', 'Access-Control-Max-Age': '600', 'Vary': 'Origin' }, SEC_HEADERS);
     const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, cors, extra) });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     try {
-      const url = new URL(request.url), ip = request.headers.get('cf-connecting-ip') || 'x';
-      if (!limit(ip, request.method === 'GET' ? 300 : 40)) return json({ error: 'Too many requests — try again in a minute' }, 429);
+      const url = reqUrl, ip = request.headers.get('cf-connecting-ip') || 'x';
+      if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return apiHandle(request, env, ctx, json);   /* ORBIT API v1 */
+      if (!(await rl(env, ip, request.method === 'GET' ? 300 : 40))) return json({ error: 'Too many requests — try again in a minute' }, 429);
       const need = ['TENANT_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'SITE_URL'].filter(k => !env[k]);
       if (request.method === 'GET') {
         const a = url.searchParams.get('a');
         if (!a) return json({ ok: !need.length, service: 'orbit-shop-gateway', version: VERSION, missing: need, card: env.CARD_PROVIDER || '', accounts: accReady(env) });
         if (a === 'img') { const f = url.searchParams.get('f') || ''; if (!/^[A-Za-z0-9._-]{1,120}$/.test(f)) return json({ error: 'bad name' }, 400);
           const r = await file(env, 'img/' + f); if (!r) return json({ error: 'not found' }, 404);
-          return new Response(r.body, { headers: Object.assign({ 'Content-Type': /\.png$/i.test(f) ? 'image/png' : /\.jpe?g$/i.test(f) ? 'image/jpeg' : /\.svg$/i.test(f) ? 'image/svg+xml' : 'image/webp', 'Cache-Control': 'public, max-age=604800' }, cors) }); }
+          return new Response(r.body, { headers: Object.assign({ 'Content-Type': /\.png$/i.test(f) ? 'image/png' : /\.jpe?g$/i.test(f) ? 'image/jpeg' : /\.svg$/i.test(f) ? 'image/svg+xml' : 'image/webp', 'Cache-Control': 'public, max-age=604800', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" }, cors) }); }
         return json({ error: 'unknown' }, 400);
       }
       if (request.method !== 'POST') return json({ error: 'method' }, 405);
@@ -69,13 +76,14 @@ export default {
           await inbox(env, { Title: no, Kind: a, Ref: no, Payload: payload }); return json({ ok: true });
         }
         case 'proof': {
+          if (!(await rl(env, ip + '|proof', 6))) return json({ error: 'Too many uploads — wait a minute' }, 429);
           if (!noOk) return json({ error: 'bad order number' }, 400); const type = String(b.type || ''), data = String(b.data || '');
           if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(type) || !data || data.length > 5.6e6) return json({ error: 'The proof must be a picture or PDF up to 4 MB' }, 400);
           const name = no + '-' + new Date().toISOString().replace(/\D/g, '').slice(0, 14) + '.' + (type === 'application/pdf' ? 'pdf' : type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : 'jpg');
           await put(env, 'proofs/' + name, b64bytes(data), type);
           await inbox(env, { Title: no, Kind: 'proof', Ref: no, Payload: JSON.stringify({ a: 'proof', no, phone: String(b.phone || ''), file: name, type }) }); return json({ ok: true });
         }
-        case 'pay': { if (!noOk) return json({ error: 'bad order number' }, 400); const amt = Number(b.amount); if (!(amt > 0 && amt < 1e6)) return json({ error: 'bad amount' }, 400); return json(await cardPay(env, b, amt)); }
+        case 'pay': { if (!(await rl(env, ip + '|pay', 10))) return json({ error: 'Too many tries — wait a minute' }, 429); if (!noOk) return json({ error: 'bad order number' }, 400); const amt = Number(b.amount); if (!(amt > 0 && amt < 1e6)) return json({ error: 'bad amount' }, 400); return json(await cardPay(env, b, amt)); }
         case 'hit': {
           if (!['view', 'end'].includes(b.k)) return json({ error: 'bad hit' }, 400);
           const t = (v, n) => String(v == null ? '' : v).slice(0, n || 120), arr = (v, n) => JSON.stringify((Array.isArray(v) ? v : []).slice(0, n || 40).map(x => t(x, 60)));
@@ -85,15 +93,27 @@ export default {
           await addRow(env, 'Web_Visits', f); return new Response(null, { status: 204, headers: cors });
         }
         case 'acc_signup': case 'acc_login': case 'acc_verify': case 'acc_me': case 'acc_save': case 'acc_out': {
-          if (!limit(ip + '|acc', 12)) return json({ error: 'Too many tries — wait a minute', code: 'wait' }, 429);
+          if (!(await rl(env, ip + '|acc', 12))) return json({ error: 'Too many tries — wait a minute', code: 'wait' }, 429);
           try { return json(await account(env, a, b)); } catch (e) { if (e.code) return json(Object.assign({ error: e.message, code: e.code }, e.extra || {}), e.st || 400); throw e; }
         }
-        case 'paycheck': { if (!b.ref) return json({ paid: false, state: 'no reference' }); return json(await cardCheck(env, String(b.ref))); }
+        case 'paycheck': { if (!b.ref) return json({ paid: false, state: 'no reference' }); if (!noOk) return json({ error: 'bad order number' }, 400); return json(await cardCheck(env, String(b.ref).slice(0, 200), no)); }
         default: return json({ error: 'unknown message' }, 400);
       }
-    } catch (e) { return json({ error: String(e && e.message || e).slice(0, 300) }, 500); }
+    } catch (e) { return json({ error: safeErr(e) }, 500); }
   }
 };
+/* ---------- hardening helpers ---------- */
+const SEC_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains', 'Cross-Origin-Resource-Policy': 'cross-origin' };
+/* ALLOWED_ORIGIN may list several addresses separated by commas (shop, website, ORBIT). Not set = any origin (set it!). */
+function origins(env) { return String(env.ALLOWED_ORIGIN || '').split(/[\s,]+/).map(x => x.replace(/\/+$/, '')).filter(Boolean); }
+function corsOrigin(env, req) { const list = origins(env); if (!list.length) return '*'; const o = (req.headers.get('origin') || '').replace(/\/+$/, ''); return list.includes(o) ? o : list[0]; }
+/* a return address after card payment must be on one of our own sites (no open redirects) */
+function ownUrl(env, u) { let x; try { x = new URL(String(u || '')); } catch (e) { return false; } if (x.protocol !== 'https:' && !(x.protocol === 'http:' && /^(localhost|127\.0\.0\.1)$/.test(x.hostname))) return false; const list = origins(env); return !list.length || list.some(o => { try { return new URL(o).host === x.host; } catch (e) { return false; } }); }
+/* errors to the public: our own messages pass, anything unexpected is hidden behind a reference that is in the Worker log */
+function safeErr(e) { const m = String(e && e.message || e); if (e && e.pub) return m.slice(0, 300); const ref = rid(8); console.error('[' + ref + ']', m); return 'Something went wrong on the server (ref ' + ref + ')'; }
+const pub = msg => { const e = new Error(msg); e.pub = true; return e; };
+/* rate limits: a Cloudflare Rate Limiting binding when there is one (RATE_LIMITER), else per Worker instance */
+async function rl(env, key, per) { try { if (env.RATE_LIMITER && env.RATE_LIMITER.limit) { const r = await env.RATE_LIMITER.limit({ key: key + '|' + per }); if (!r.success) return false; } } catch (e) {} return limit(key, per); }
 
 /* ---------- Microsoft Graph (app sign-in) ---------- */
 async function token(env) {
@@ -119,7 +139,7 @@ async function put(env, path, bytes, type) { const r = await g(env, `/sites/${aw
 const inbox = (env, fields) => addRow(env, 'Shop_Inbox', fields);
 async function listId(env, list) {
   const s = await site(env);
-  if (!LISTS[list]) { const r = await g(env, `/sites/${s}/lists?$filter=displayName eq '${list}'&$select=id`); const j = await r.json(); if (!r.ok || !j.value || !j.value[0]) throw new Error('The ' + list + ' list was not found — set it up in ORBIT'); LISTS[list] = j.value[0].id; }
+  if (!LISTS[list]) { const r = await g(env, `/sites/${s}/lists?$filter=displayName eq '${list}'&$select=id`); const j = await r.json(); if (!r.ok || !j.value || !j.value[0]) throw pub('The ' + list + ' list was not found — set it up in ORBIT'); LISTS[list] = j.value[0].id; }
   return { s, l: LISTS[list] };
 }
 async function addRow(env, list, fields) {
@@ -212,8 +232,9 @@ async function account(env, a, b) {
     const tries = Number(row.f.OtpTries) || 0; if (tries >= 5) fail('Too many wrong codes — ask for a new one', 'locked', 429);
     const signup = row.f.OtpPurpose === 'signup', d = signup ? detailsOf(b) : null;
     if (!same(await detailsHash(env, email, d), row.f.DataHash)) fail('Your details changed after the code was sent — ask for a new code', 'changed', 409);
-    const code = String(b.code || '').replace(/\D/g, '');
-    if (!same(await hmac(env, 'otp|' + email + '|' + code + '|' + row.f.OtpExp), row.f.OtpHash)) { await updRow(env, 'Shop_Accounts', row.id, { OtpTries: tries + 1 }); fail('The code is not right', 'bad_code', 400, { left: Math.max(0, 4 - tries) }); }
+    const code = String(b.code || '').replace(/\D/g, '').slice(0, 6);
+    await updRow(env, 'Shop_Accounts', row.id, { OtpTries: tries + 1 });   /* counted first, so guesses sent at the same time still count */
+    if (code.length !== 6 || !same(await hmac(env, 'otp|' + email + '|' + code + '|' + row.f.OtpExp), row.f.OtpHash)) fail('The code is not right', 'bad_code', 400, { left: Math.max(0, 4 - tries) });
     if (signup) {
       if ((await findRows(env, 'Shop_Accounts', 'Phone', d.phone, 10)).some(r => r.id !== row.id && r.f.Status !== 'otp')) fail('This mobile number is already registered with another e-mail', 'phone_used', 409);
       const ns = cfg.accAppr === 'manual' ? 'pending' : 'active';
@@ -244,7 +265,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 async function newSession(env, row) { const p = b64u(JSON.stringify({ i: row.id, e: row.f.Email, v: Number(row.f.SessVer) || 0, x: Date.now() + 30 * 864e5 })); return p + '.' + await hmac(env, 'ses|' + p); }
 async function session(env, s) {
   if (!accReady(env)) throw new Error('off'); const [p, sig] = String(s || '').split('.'); if (!p || !sig || !same(await hmac(env, 'ses|' + p), sig)) throw new Error('bad key');
-  const x = JSON.parse(unb64u(p)); if (!(x.x > Date.now())) throw new Error('expired');
+  const x = JSON.parse(unb64u(p)); if (!x || !(x.x > Date.now()) || !/^\d+$/.test(String(x.i))) throw new Error('expired');
   const r = await getRow(env, 'Shop_Accounts', x.i); if (!r || r.f.Status !== 'active' || mailOf(r.f.Email) !== x.e || (Number(r.f.SessVer) || 0) !== x.v) throw new Error('not active');
   return r;
 }
@@ -252,7 +273,8 @@ async function session(env, s) {
 /* ---------- card payments (keys only here, never on the website) ---------- */
 async function cardPay(env, b, amt) {
   const p = env.CARD_PROVIDER, fils = Math.round(amt * 100), cur = String(b.currency || 'AED').toUpperCase();
-  const ok = String(b.ok || ''), cancel = String(b.cancel || ''); if (!/^https?:\/\//.test(ok) || !/^https?:\/\//.test(cancel)) throw new Error('bad return address');
+  const ok = String(b.ok || ''), cancel = String(b.cancel || ''); if (!ownUrl(env, ok) || !ownUrl(env, cancel)) throw pub('bad return address');
+  if (!/^[A-Z]{3}$/.test(cur)) throw pub('bad currency'); if (b.email && !mailOk(mailOf(b.email))) b.email = '';
   if (p === 'stripe') {
     const f = new URLSearchParams({ mode: 'payment', success_url: ok, cancel_url: cancel, client_reference_id: b.no, 'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': cur.toLowerCase(), 'line_items[0][price_data][unit_amount]': String(fils), 'line_items[0][price_data][product_data][name]': 'Order ' + b.no });
     if (b.email) f.set('customer_email', b.email);
@@ -270,18 +292,313 @@ async function cardPay(env, b, amt) {
       order: { cartid: b.no + '-' + Date.now().toString(36), test: env.TELR_TEST === '1' ? '1' : '0', amount: amt.toFixed(2), currency: cur, description: 'Order ' + b.no }, return: { authorised: ok, declined: cancel, cancelled: cancel }, customer: b.email ? { email: b.email } : undefined }) }), j = await r.json();
     if (!r.ok || !j.order) throw new Error('Telr: ' + ((j.error || {}).message || r.status)); return { url: j.order.url, ref: j.order.ref };
   }
-  throw new Error('Card payment is not set up (CARD_PROVIDER)');
+  throw pub('Card payment is not set up (CARD_PROVIDER)');
 }
-async function cardCheck(env, ref) {
+/* paid only when the payment belongs to THIS order — a paid reference of another order cannot be reused */
+async function cardCheck(env, ref, no) {
+  const r = await cardCheck0(env, ref); if (r.paid && no && r.order !== no) return { paid: false, amount: 0, state: 'this payment belongs to another order' }; delete r.order; return r;
+}
+async function cardCheck0(env, ref) {
   const p = env.CARD_PROVIDER;
-  if (p === 'stripe') { const r = await fetch('https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(ref), { headers: { Authorization: 'Bearer ' + env.STRIPE_SECRET } }), j = await r.json(); if (!r.ok) return { paid: false, state: 'unknown' }; return { paid: j.payment_status === 'paid', amount: (j.amount_total || 0) / 100, state: j.payment_status }; }
+  if (p === 'stripe') { const r = await fetch('https://api.stripe.com/v1/checkout/sessions/' + encodeURIComponent(ref), { headers: { Authorization: 'Bearer ' + env.STRIPE_SECRET } }), j = await r.json(); if (!r.ok) return { paid: false, state: 'unknown' }; return { paid: j.payment_status === 'paid', amount: (j.amount_total || 0) / 100, state: j.payment_status, order: j.client_reference_id || '' }; }
   if (p === 'ngenius') { const host = env.NGENIUS_HOST || 'api-gateway.ngenius-payments.com', t = await ngToken(env, host), r = await fetch(`https://${host}/transactions/outlets/${env.NGENIUS_OUTLET}/orders/${encodeURIComponent(ref)}`, { headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.ni-payment.v2+json' } }), j = await r.json();
-    const pay = ((j._embedded || {}).payment || [])[0] || {}, st = pay.state || ''; return { paid: ['PURCHASED', 'CAPTURED'].includes(st), amount: ((j.amount || {}).value || 0) / 100, state: st }; }
+    const pay = ((j._embedded || {}).payment || [])[0] || {}, st = pay.state || ''; return { paid: ['PURCHASED', 'CAPTURED'].includes(st), amount: ((j.amount || {}).value || 0) / 100, state: st, order: j.merchantOrderReference || '' }; }
   if (p === 'telr') { const r = await fetch('https://secure.telr.com/gateway/order.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: 'check', store: Number(env.TELR_STORE), authkey: env.TELR_KEY, order: { ref } }) }), j = await r.json();
-    const o = j.order || {}, code = String(((o.status || {}).code) || ''); return { paid: code === '3', amount: Number(o.amount || 0), state: (o.status || {}).text || code }; }
+    const o = j.order || {}, code = String(((o.status || {}).code) || ''); return { paid: code === '3', amount: Number(o.amount || 0), state: (o.status || {}).text || code, order: String(o.cartid || '').replace(/-[a-z0-9]+$/, '') }; }
   return { paid: false, state: 'card not set up' };
 }
 async function ngToken(env, host) {
   const r = await fetch(`https://${host}/identity/auth/access-token`, { method: 'POST', headers: { Authorization: 'Basic ' + env.NGENIUS_API_KEY, 'Content-Type': 'application/vnd.ni-identity.v1+json', Accept: 'application/vnd.ni-identity.v1+json' } }), j = await r.json();
   if (!r.ok) throw new Error('N-Genius sign-in failed'); return j.access_token;
 }
+
+/* =====================================================================================================================
+   ORBIT API v1 — other systems read ORBIT data and send data in; ORBIT sends events, records and files out.
+   Same gateway, path /api/v1/… (the shop messages above are untouched). Lists (made by ORBIT → API Portal → Set up):
+     Api_Clients (keys: only a SHA-256 hash is stored) · Api_Inbox (writes waiting for ORBIT) · Api_Log (every call)
+     Api_Events (what happened in ORBIT) · Api_Subscriptions (webhooks / connector flows) · Api_Connectors · Api_Exports
+   Reading is direct from SharePoint, 24 hours a day. Writing is QUEUED: the request is checked here and kept in
+   Api_Inbox; ORBIT applies it with its own rules (numbering, credit / stock checks, VAT, approvals) — 202 + a request id.
+   Outbound work runs every minute from a Cloudflare Cron Trigger (Settings → Triggers → Cron: * * * * *):
+   webhooks and connector flows (signed, retried), and scheduled exports (SharePoint folder, e-mail or a URL).
+   Optional settings: API_MAILBOX (sends export e-mails; default SHOP_MAILBOX) · CONN_… secrets (passwords / keys of the
+   other systems' APIs — a connector names its secret; only names starting with CONN_ can be used).
+   ===================================================================================================================== */
+const API = { v: '1', base: '/api/v1' };
+const RES = {
+  customers:         { l: 'EInv_Customers', g: 'sales', key: 'id', t: 'name', w: 'cu', d: 'Customers — name, TRN, address, e-mail' },
+  customer_accounts: { l: 'Sal_Accounts', g: 'sales', key: 'customerId', d: 'Sales terms per customer — price list, credit limit, salesperson' },
+  leads:             { l: 'Sal_Leads', g: 'sales', key: 'leadNo', w: 'cu', d: 'Sales leads (CRM)' },
+  quotations:        { l: 'Sal_Quotes', g: 'sales', key: 'qtNo', d: 'Quotations with lines' },
+  sales_orders:      { l: 'Sal_Orders', g: 'sales', key: 'soNo', w: 'c', d: 'Sales orders with lines, status, invoices' },
+  deliveries:        { l: 'Sal_Deliveries', g: 'sales', key: 'dnNo', d: 'Delivery notes' },
+  shop_orders:       { l: 'Shop_Orders', g: 'sales', key: 'orderNo', d: 'Online shop orders', hide: ['TrackId'] },
+  price_lists:       { l: 'Sal_PriceLists', g: 'sales', key: 'id', t: 'name', d: 'Price lists' },
+  items:             { l: 'Inv_Items', g: 'stock', key: 'code', t: 'name', w: 'cu', d: 'Items — code, name, unit, VAT, prices' },
+  warehouses:        { l: 'Inv_Warehouses', g: 'stock', key: 'code', t: 'name', d: 'Warehouses' },
+  stock_documents:   { l: 'Inv_Docs', g: 'stock', key: 'docNo', d: 'Stock documents (receipts, issues, transfers, counts)' },
+  stock_moves:       { l: 'Inv_Moves', g: 'stock', key: 'id', d: 'Posted stock movements' },
+  suppliers:         { l: 'Fin_Suppliers', g: 'purchasing', key: 'id', t: 'name', w: 'cu', d: 'Suppliers' },
+  purchase_requests: { l: 'Pur_Requests', g: 'purchasing', key: 'reqNo', d: 'Purchase requests' },
+  purchase_orders:   { l: 'Pur_Orders', g: 'purchasing', key: 'poNo', w: 'c', d: 'Purchase orders with lines' },
+  goods_receipts:    { l: 'Pur_Receipts', g: 'purchasing', key: 'grnNo', d: 'Goods received notes' },
+  accounts:          { l: 'Fin_Accounts', g: 'finance', key: 'code', t: 'name', d: 'Chart of accounts' },
+  journals:          { l: 'Fin_Journal', g: 'finance', key: 'entryNo', w: 'c', d: 'Journal entries with lines' },
+  journal_lines:     { l: 'Fin_JournalLines', g: 'finance', key: 'id', d: 'Posted journal lines (general ledger)' },
+  supplier_bills:    { l: 'Fin_Bills', g: 'finance', key: 'billNo', w: 'c', d: 'Purchase bills' },
+  payments:          { l: 'Fin_Payments', g: 'finance', key: 'payNo', d: 'Receipts and payments' },
+  einvoices:         { l: 'EInv_Documents', g: 'finance', key: 'docNumber', hide: ['Xml', 'Errors'], d: 'E-invoices and credit notes' },
+  einvoice_products: { l: 'EInv_Products', g: 'finance', key: 'id', t: 'name', d: 'E-invoicing products and services' }
+};
+const GROUPS = ['sales', 'stock', 'purchasing', 'finance'];
+const SYSF = new Set(['ContentType', '_UIVersionString', 'Attachments', 'Edit', 'LinkTitleNoMenu', 'LinkTitle', 'ItemChildCount', 'FolderChildCount', 'AppAuthorLookupId', 'AppEditorLookupId', 'AuthorLookupId', 'EditorLookupId', 'Created', 'Modified', 'Title', 'ClaimedBy', 'ClaimedAt', 'id']);
+const lcf = k => k.charAt(0).toLowerCase() + k.slice(1), ucf = k => k.charAt(0).toUpperCase() + k.slice(1);
+function toApi(r, x) {
+  const f = x.fields || {}, o = { id: Number(x.id) }; if (f.Title !== undefined) o[r.t || 'title'] = f.Title;
+  for (const k in f) { if (SYSF.has(k) || k[0] === '_' || k[0] === '@' || (r.hide || []).includes(k)) continue;
+    let v = f[k]; const n = /Json$/.test(k) && k !== 'Json' ? lcf(k.slice(0, -4)) : lcf(k);
+    if (typeof v === 'string' && /^\s*[[{]/.test(v)) { try { v = JSON.parse(v); } catch (e) {} } o[n] = v; }
+  o.createdAt = f.Created || x.createdDateTime || ''; o.updatedAt = f.Modified || x.lastModifiedDateTime || ''; return o;
+}
+const colOf = (r, n) => n === (r.t || 'title') ? 'Title' : n === 'updatedAt' ? 'Modified' : n === 'createdAt' ? 'Created' : ucf(n);
+class ApiErr extends Error { constructor(st, code, msg, extra) { super(msg); this.st = st; this.code = code; this.extra = extra; } }
+const aerr = (st, code, msg, extra) => { throw new ApiErr(st, code, msg, extra); };
+async function sha256hex(s) { return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))); }
+const rid = n => { const a = crypto.getRandomValues(new Uint8Array(n || 12)); return [...a].map(x => 'abcdefghijkmnpqrstuvwxyz23456789'[x % 32]).join(''); };
+const APIROOT = 'OrbitApi';
+async function apiFile(env, path) { const r = await g(env, `/sites/${await site(env)}/drive/root:/${enc(APIROOT + '/' + path)}:/content`); if (r.status === 404) return null; if (!r.ok) throw new Error('SharePoint file ' + r.status); return r; }
+async function apiPut(env, path, body, type) { const r = await g(env, `/sites/${await site(env)}/drive/root:/${enc(APIROOT + '/' + path)}:/content`, { method: 'PUT', headers: { 'Content-Type': type || 'application/json' }, body }); if (!r.ok) throw new Error('Saving ' + path + ' failed (' + r.status + ')'); return r.json().catch(() => ({})); }
+
+/* ---------- reading (direct from the SharePoint lists) ---------- */
+async function readList(env, r, q) {
+  const { s, l } = await listId(env, r.l), top = Math.min(500, Math.max(1, parseInt(q.limit, 10) || 100)), F = [];
+  if (q.cursor) { let p = ''; try { p = unb64u(q.cursor); } catch (e) {} if (!p.startsWith(`/sites/${s}/lists/${l}/items?`) || /[#\s]|\$select|\.\./i.test(p)) aerr(400, 'bad_cursor', 'The cursor does not belong to this resource');
+    return pageOf(env, r, p); }
+  if (q.updated_since) { const d = new Date(q.updated_since); if (isNaN(d)) aerr(400, 'bad_filter', 'updated_since must be a date / time (ISO 8601)'); F.push(`fields/Modified ge '${d.toISOString()}'`); }
+  const fl = Object.keys(q).filter(k => !['limit', 'cursor', 'updated_since', 'fields'].includes(k));
+  if (fl.length > 3) aerr(400, 'bad_filter', 'Use up to 3 field filters');
+  fl.forEach(k => { if (!/^[a-zA-Z][a-zA-Z0-9]{0,40}$/.test(k) || (r.hide || []).includes(colOf(r, k)) || SYSF.has(colOf(r, k)) && !['Title', 'Created', 'Modified'].includes(colOf(r, k))) aerr(400, 'bad_filter', 'Unknown filter ' + k); const v = String(q[k]).slice(0, 200).replace(/'/g, "''"); F.push(`fields/${colOf(r, k)} eq '${v}'`); });
+  const p = `/sites/${s}/lists/${l}/items?$expand=fields&$top=${top}` + (F.length ? '&$filter=' + encodeURIComponent(F.join(' and ')) : '') + '&$orderby=' + encodeURIComponent('fields/Modified desc');
+  return pageOf(env, r, p, q.fields);
+}
+async function pageOf(env, r, p, fields) {
+  let res = await g(env, p, { headers: { Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' } });
+  if (res.status === 400 && /orderby/.test(p)) res = await g(env, p.replace(/&\$orderby=[^&]*/, ''), { headers: { Prefer: 'HonorNonIndexedQueriesWarningMayFailRandomly' } });
+  if (res.status === 400) { let m = ''; try { m = (await res.json()).error.message; } catch (e) {} aerr(400, 'bad_filter', 'SharePoint refused the filter — check the field names' + (m ? ' (' + m.slice(0, 160) + ')' : '')); }
+  if (!res.ok) aerr(502, 'sharepoint', 'Reading SharePoint failed (' + res.status + ')');
+  const j = await res.json(), pick = fields ? String(fields).split(',').map(x => x.trim()).filter(Boolean) : null;
+  let data = (j.value || []).map(x => toApi(r, x)); if (pick) data = data.map(o => { const z = { id: o.id }; pick.forEach(k => { if (k in o) z[k] = o[k]; }); return z; });
+  const nl = j['@odata.nextLink'] ? j['@odata.nextLink'].replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, '') : '';
+  return { data, count: data.length, next: nl ? b64u(nl) : null };
+}
+async function readOne(env, r, key) {   /* by the resource's key (code, number…) first, then by the SharePoint id */
+  if (r.key !== 'id') { const rows = await findRows(env, r.l, colOf(r, r.key), key, 2); if (rows[0]) return toApi(r, { id: rows[0].id, fields: rows[0].f }); }
+  if (!/^\d+$/.test(key)) return null; const x = await getRow(env, r.l, key); return x ? toApi(r, { id: x.id, fields: x.f }) : null;
+}
+async function readAll(env, r, q, max) { let out = [], pg = await readList(env, r, Object.assign({}, q, { limit: 500 })); out = out.concat(pg.data);
+  while (pg.next && out.length < (max || 5000)) { pg = await readList(env, r, { cursor: pg.next }); out = out.concat(pg.data); } return out; }
+
+/* ---------- API keys ---------- */
+const CLIENTS = new Map();
+async function apiClient(env, req) {
+  const h = req.headers.get('authorization') || '', k = ((/^Bearer\s+(.+)$/i.exec(h) || [])[1] || req.headers.get('x-api-key') || '').trim();
+  const m = /^orbit_([a-z0-9]{8})_([A-Za-z0-9]{32,64})$/.exec(k); if (!m) aerr(401, 'unauthorized', 'Send your API key: "Authorization: Bearer orbit_…"');
+  let c = CLIENTS.get(m[1]); if (!c || c.t < Date.now() - 30000) { const rows = await findRows(env, 'Api_Clients', 'KeyId', m[1], 2).catch(() => []); c = { t: Date.now(), row: rows[0] || null }; CLIENTS.set(m[1], c); }
+  const row = c.row, f = row ? row.f : {};
+  if (!row || !same(await sha256hex(k), f.KeyHash)) aerr(401, 'invalid_key', 'This API key is not valid');
+  if (f.Status !== 'active') aerr(403, 'key_disabled', 'This API key is switched off');
+  if (f.Expires && Date.parse(f.Expires) < Date.now()) aerr(403, 'key_expired', 'This API key has expired');
+  const ip = req.headers.get('cf-connecting-ip') || '', ips = String(f.AllowedIps || '').split(/[\s,;]+/).filter(Boolean);
+  if (ips.length && !ips.some(p => p === ip || (p.endsWith('*') && ip.startsWith(p.slice(0, -1))))) aerr(403, 'ip_blocked', 'Calls are not allowed from ' + ip);
+  let sc = {}; try { sc = JSON.parse(f.Scopes || '{}'); } catch (e) {}
+  return { id: row.id, keyId: m[1], name: f.Title || '', scopes: sc, admin: sc.admin === 'write', rate: Number(f.RateLimit) || 120 };
+}
+const canDo = (c, grp, w) => c.admin || c.scopes[grp] === 'write' || (!w && c.scopes[grp] === 'read');
+
+/* ---------- writing: checked here, applied by ORBIT ---------- */
+const S_ = v => String(v == null ? '' : v).trim(), N_ = v => Number(v), okNum = v => v !== '' && v != null && isFinite(Number(v));
+function checkWrite(name, op, b, key) {
+  const E = [], need = (k, label) => { if (!S_(b[k])) E.push((label || k) + ' is required'); };
+  const lines = (min, price) => { if (!Array.isArray(b.lines) || b.lines.length < (min || 1)) { E.push('lines: at least one line'); return; } if (b.lines.length > 500) E.push('lines: up to 500');
+    b.lines.forEach((l, i) => { if (!S_(l.itemCode || l.code) && !S_(l.description)) E.push(`lines[${i}]: itemCode or description`); if (!(N_(l.qty) > 0)) E.push(`lines[${i}].qty must be more than 0`); if (price && l.price != null && !(N_(l.price) >= 0)) E.push(`lines[${i}].price must be 0 or more`); if (l.vat && !['S', 'Z', 'E', 'O'].includes(l.vat)) E.push(`lines[${i}].vat: S, Z, E or O`); }); };
+  if (op === 'u' && !key) E.push('Give the record in the address: PATCH /api/v1/' + name + '/{id or key}');
+  if (b.email && !mailOk(mailOf(b.email))) E.push('email is not valid'); if (b.trn && !/^\d{15}$/.test(S_(b.trn))) E.push('trn: 15 digits');
+  switch (name + ':' + op) {
+    case 'customers:c': case 'suppliers:c': need('name'); break;
+    case 'leads:c': if (!S_(b.company) && !S_(b.contact)) E.push('company or contact is required'); break;
+    case 'items:c': need('code'); need('name'); if (b.salesPrice != null && !okNum(b.salesPrice)) E.push('salesPrice must be a number'); break;
+    case 'sales_orders:c': if (!S_(b.customerId) && !(b.customer && S_(b.customer.name))) E.push('customerId or customer.name is required'); lines(1, true); break;
+    case 'purchase_orders:c': need('supplierId'); lines(1, true); break;
+    case 'supplier_bills:c': need('supplierId'); need('supplierInvNo'); need('billDate'); lines(1, true); break;
+    case 'journals:c': { need('date'); if (!Array.isArray(b.lines) || b.lines.length < 2) { E.push('lines: at least two'); break; } let d = 0, c = 0; b.lines.forEach((l, i) => { if (!S_(l.accountCode)) E.push(`lines[${i}].accountCode is required`); d += N_(l.debit) || 0; c += N_(l.credit) || 0; }); if (Math.round(d * 100) !== Math.round(c * 100) || !d) E.push('debits and credits must be equal and more than 0'); break; }
+  }
+  if (E.length) aerr(422, 'invalid', 'Please check the data', { details: E });
+}
+
+/* ---------- the API entry ---------- */
+async function apiHandle(request, env, ctx, json) {
+  const t0 = Date.now(), url = new URL(request.url), path = url.pathname.replace(/\/+$/, '') || '/', m = request.method;
+  const out = (o, st, cl) => { const res = json(o, st || 200); if (cl && ctx && ctx.waitUntil) ctx.waitUntil(addRow(env, 'Api_Log', { Title: cl.name, ClientId: String(cl.id), Method: m, Path: (path + url.search).slice(0, 250), Status: String(st || 200), Ms: Date.now() - t0, Country: request.headers.get('cf-ipcountry') || '', At: new Date().toISOString() }).catch(() => {})); return res; };
+  let cl = null;
+  try {
+    if (path === API.base && m === 'GET') return out({ name: 'ORBIT API', version: API.v, gateway: VERSION, docs: API.base + '/openapi.json', resources: Object.keys(RES).concat(['stock']), auth: 'Authorization: Bearer orbit_…' });
+    if (path === API.base + '/openapi.json') return out(openapi(url.origin));
+    if (['TENANT_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'SITE_URL'].some(k => !env[k])) aerr(503, 'not_configured', 'The gateway is not configured');
+    cl = await apiClient(env, request);
+    if (!limit('api|' + cl.keyId, cl.rate)) aerr(429, 'rate_limited', 'Too many calls — this key may make ' + cl.rate + ' a minute');
+    const parts = path.slice(API.base.length + 1).split('/').map(decodeURIComponent), name = parts[0] || '', key = parts[1] || '', q = Object.fromEntries(url.searchParams);
+    if (name === 'me') return out({ client: cl.name, keyId: cl.keyId, scopes: cl.scopes, ratePerMinute: cl.rate }, 200, cl);
+    if (name === 'admin') return out(await apiAdmin(env, cl, key, m === 'POST' ? await request.json().catch(() => ({})) : {}), 200, cl);
+    if (name === 'requests') { if (!key) aerr(400, 'bad_request', 'GET /api/v1/requests/{id}'); const rows = await findRows(env, 'Api_Inbox', 'ReqId', key, 2); const x = rows[0]; if (!x || (x.f.ClientId !== String(cl.id) && !cl.admin)) aerr(404, 'not_found', 'No such request');
+      let res = null; try { res = JSON.parse(x.f.Result || 'null'); } catch (e) {} return out({ id: key, status: x.f.Status, resource: x.f.Resource, method: x.f.Method, receivedAt: x.f.At, doneAt: x.f.DoneAt || null, result: res }, 200, cl); }
+    if (name === 'stock') { if (!canDo(cl, 'stock')) aerr(403, 'scope', 'This key cannot read stock'); const r = await apiFile(env, 'stock.json'); if (!r) aerr(404, 'not_ready', 'ORBIT has not published the stock yet (it does every 10 minutes while ORBIT is open)');
+      const s = await r.json(); let rows = s.data || []; if (q.item) rows = rows.filter(x => x.itemCode === q.item); if (q.warehouse) rows = rows.filter(x => x.warehouse === q.warehouse); return out({ asOf: s.asOf, data: rows, count: rows.length }, 200, cl); }
+    const r = RES[name]; if (!r) aerr(404, 'not_found', 'Unknown resource "' + name + '" — see ' + API.base);
+    if (m === 'GET') { if (!canDo(cl, r.g)) aerr(403, 'scope', 'This key cannot read ' + r.g);
+      if (key) { const o = await readOne(env, r, key); if (!o) aerr(404, 'not_found', name + ' ' + key + ' not found'); return out({ data: o }, 200, cl); }
+      return out(await readList(env, r, q), 200, cl); }
+    if (m === 'POST' || m === 'PATCH') {
+      const op = m === 'POST' ? 'c' : 'u'; if (!(r.w || '').includes(op)) aerr(405, 'read_only', name + (op === 'c' ? ' cannot be created' : ' cannot be changed') + ' through the API');
+      if (!canDo(cl, r.g, true)) aerr(403, 'scope', 'This key cannot write ' + r.g);
+      const raw = await request.text(); if (raw.length > 200000) aerr(413, 'too_large', 'Up to 200 KB'); let b; try { b = JSON.parse(raw); } catch (e) { aerr(400, 'bad_json', 'The body is not valid JSON'); }
+      if (!b || typeof b !== 'object' || Array.isArray(b)) aerr(400, 'bad_json', 'Send one JSON object'); checkWrite(name, op, b, key);
+      const idem = S_(request.headers.get('idempotency-key')).slice(0, 80);
+      if (idem) { const prev = (await findRows(env, 'Api_Inbox', 'IdemKey', idem, 5)).find(x => x.f.ClientId === String(cl.id)); if (prev) return out({ request: { id: prev.f.ReqId, status: prev.f.Status, statusUrl: API.base + '/requests/' + prev.f.ReqId, repeated: true } }, 202, cl); }
+      const id = 'R' + Date.now().toString(36).toUpperCase() + rid(6).toUpperCase();
+      await addRow(env, 'Api_Inbox', { Title: id, ReqId: id, ClientId: String(cl.id), ClientName: cl.name, Method: m, Resource: name, RecKey: key, Body: raw, Status: 'queued', IdemKey: idem, At: new Date().toISOString() });
+      return out({ request: { id, status: 'queued', statusUrl: API.base + '/requests/' + id, note: 'ORBIT applies the request with its own rules within about a minute while ORBIT is open; poll the status or subscribe to request.done' } }, 202, cl);
+    }
+    aerr(405, 'method', 'Use GET, POST or PATCH');
+  } catch (e) { if (e instanceof ApiErr) return out({ error: Object.assign({ code: e.code, message: e.message }, e.extra || {}) }, e.st, cl); return out({ error: { code: 'server', message: cl && cl.admin ? String(e && e.message || e).slice(0, 300) : safeErr(e) } }, 500, cl); }
+}
+
+/* ---------- admin calls (keys with the admin scope — the ORBIT API Portal uses one) ---------- */
+async function apiAdmin(env, cl, what, b) {
+  if (!cl.admin) aerr(403, 'scope', 'Admin key needed');
+  if (what === 'health') { const lists = {}; for (const n of ['Api_Clients', 'Api_Inbox', 'Api_Log', 'Api_Events', 'Api_Subscriptions', 'Api_Connectors', 'Api_Exports']) lists[n] = await listId(env, n).then(() => true, () => false);
+    return { ok: true, gateway: VERSION, lists, mailbox: env.API_MAILBOX || env.SHOP_MAILBOX || '', secrets: Object.keys(env).filter(k => /^CONN_[A-Z0-9_]+$/.test(k)), lastCron: CRON.last || null }; }
+  if (what === 'test-connector') { const c = await getRow(env, 'Api_Connectors', String(b.id || '')); if (!c) aerr(404, 'not_found', 'No such connector');
+    const r = await callOut(env, c.f, { method: S_(b.method) || 'GET', path: S_(b.path) || S_(c.f.TestPath), body: b.body }); return { status: r.status, ok: r.ok, ms: r.ms, body: r.text.slice(0, 2000) }; }
+  if (what === 'run') { const r = await runJobs(env, { exportId: b.exportId, force: !!b.exportId }); return r; }
+  if (what === 'preview') { const res = RES[b.resource]; if (!res) aerr(400, 'bad_request', 'resource'); const rows = (await readList(env, res, { limit: 1 })).data; const ctx = { event: b.resource + '.preview', at: new Date().toISOString(), data: rows[0] || {} }; let t = {}; try { t = JSON.parse(b.template || '{}'); } catch (e) { aerr(400, 'bad_template', 'The mapping is not valid JSON'); } return { sample: ctx, output: Object.keys(t).length ? mapT(t, ctx) : ctx }; }
+  aerr(404, 'not_found', 'Unknown admin call');
+}
+
+/* ---------- outbound: connectors, mapping, webhooks, exports ---------- */
+const OAUTH = new Map(), CRON = { last: null };
+async function connHeaders(env, c) {
+  const sn = S_(c.SecretName); if (sn && !/^CONN_[A-Z0-9_]{1,40}$/.test(sn)) throw new Error('A connector secret name must start with CONN_');
+  const sec = sn ? env[sn] || '' : ''; if (sn && !sec) throw new Error('Secret ' + sn + ' is not set in the gateway');
+  switch (c.AuthType) {
+    case 'header': return { [S_(c.AuthHeader) || 'X-API-Key']: sec };
+    case 'bearer': return { Authorization: 'Bearer ' + sec };
+    case 'basic': return { Authorization: 'Basic ' + btoa(S_(c.Username) + ':' + sec) };
+    case 'oauth2': { const ck = S_(c.TokenUrl) + '|' + S_(c.Username); let t = OAUTH.get(ck); if (!t || t.exp < Date.now() + 60000) {
+        const r = await fetch(safeUrl(S_(c.TokenUrl), env), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(Object.assign({ grant_type: 'client_credentials', client_id: S_(c.Username), client_secret: sec }, S_(c.Scope) ? { scope: S_(c.Scope) } : {})) });
+        const j = await r.json().catch(() => ({})); if (!r.ok || !j.access_token) throw new Error('OAuth sign-in to ' + S_(c.Title) + ' failed (' + r.status + ')'); t = { v: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 }; OAUTH.set(ck, t); }
+      return { Authorization: 'Bearer ' + t.v }; }
+    default: return {};
+  }
+}
+const PRIVATE = /^(localhost|.*\.localhost|.*\.local|.*\.internal|0\.0\.0\.0|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+|\[.*\]|metadata\.google\.internal)$/i;
+function safeUrl(u, env) { let x; try { x = new URL(u); } catch (e) { throw new Error('Not a valid address'); } if (x.username || x.password) throw new Error('No user names inside addresses');
+  if (PRIVATE.test(x.hostname) || /^\d+$/.test(x.hostname) || /^0x/i.test(x.hostname)) { if (!(env && env.ALLOW_PRIVATE_URLS === '1')) throw new Error('Private / internal addresses are not allowed'); }
+  else if (x.protocol !== 'https:') throw new Error('Only https:// addresses'); return x.toString(); }
+async function callOut(env, conn, o) {
+  const t0 = Date.now(), base = conn ? S_(conn.BaseUrl).replace(/\/+$/, '') : '', url = safeUrl(o.url || (base + (o.path ? '/' + S_(o.path).replace(/^\/+/, '') : '')), env);
+  const h = Object.assign({ 'User-Agent': 'ORBIT-gateway/' + VERSION }, conn ? await connHeaders(env, conn) : {}, o.headers || {}); let body = o.body;
+  if (body != null && typeof body !== 'string') { body = JSON.stringify(body); h['Content-Type'] = h['Content-Type'] || 'application/json'; }
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 15000);
+  try { const r = await fetch(url, { method: o.method || 'POST', headers: h, body: ['GET', 'HEAD'].includes(o.method) ? undefined : body, signal: ac.signal, redirect: 'manual' }); const text = await r.text().catch(() => ''); return { ok: r.ok, status: r.status, text, ms: Date.now() - t0 }; }
+  catch (e) { return { ok: false, status: 0, text: e.name === 'AbortError' ? 'timed out after 15 s' : String(e.message || e), ms: Date.now() - t0 }; } finally { clearTimeout(tm); }
+}
+/* mapping: a JSON shape whose strings "$.path" are taken from the record; ["$.data.lines", {…}] maps each line; "$.x|number" etc. */
+function pick(o, p) { const [path, fn] = p.split('|').map(s => s.trim()); let v = path.split('.').reduce((a, k) => a == null ? undefined : a[k], o);
+  switch (fn) { case 'number': v = Number(v) || 0; break; case 'string': v = v == null ? '' : String(v); break; case 'upper': v = String(v == null ? '' : v).toUpperCase(); break; case 'lower': v = String(v == null ? '' : v).toLowerCase(); break; case 'date': v = v ? String(v).slice(0, 10) : ''; break; case 'bool': v = !!v && v !== 'no' && v !== '0'; break; case 'json': v = JSON.stringify(v); break; }
+  return v === undefined ? null : v; }
+function mapT(t, ctx) {
+  if (typeof t === 'string') return t.startsWith('$.') ? pick(ctx, t.slice(2)) : t.startsWith('\\$') ? t.slice(1) : t;
+  if (Array.isArray(t)) { if (t.length === 2 && typeof t[0] === 'string' && t[0].startsWith('$.') && t[1] && typeof t[1] === 'object' && !Array.isArray(t[1])) { const a = pick(ctx, t[0].slice(2)); return Array.isArray(a) ? a.map((x, i) => mapT(t[1], Object.assign({}, ctx, x, { $index: i + 1, $item: x }))) : []; } return t.map(x => mapT(x, ctx)); }
+  if (t && typeof t === 'object') { const o = {}; for (const k in t) o[k] = mapT(t[k], ctx); return o; } return t;
+}
+const matches = (pat, ev) => String(pat || '').split(/[\s,]+/).filter(Boolean).some(p => p === '*' || p === ev || (p.endsWith('.*') && ev.startsWith(p.slice(0, -1))));
+const BACKOFF = [60, 300, 900, 3600, 10800, 43200];
+async function deliverEvents(env, done) {
+  const subs = (await allRows(env, 'Api_Subscriptions')).filter(x => x.f.Active === 'yes'), conns = new Map((await allRows(env, 'Api_Connectors')).map(x => [x.id, x.f]));
+  const evs = (await findRows(env, 'Api_Events', 'Status', 'new', 40)).concat((await findRows(env, 'Api_Events', 'Status', 'retry', 40)).filter(x => !(Date.parse(x.f.NextTry) > Date.now())));
+  for (const e of evs) {
+    const name = e.f.Event, targets = subs.filter(s => e.f.SubId ? s.id === String(e.f.SubId) : matches(s.f.Events, name)); let res = {}; try { res = JSON.parse(e.f.Results || '{}'); } catch (x) {}
+    let data = null; try { data = JSON.parse(e.f.Payload || 'null'); } catch (x) {}
+    if (!data && RES[e.f.Resource] && e.f.RecordId) data = await readOne(env, RES[e.f.Resource], String(e.f.RecordId)).catch(() => null);
+    const ctx = { id: e.f.Title, event: name, resource: e.f.Resource, at: e.f.At, data: data || {} };
+    for (const s of targets) { if (res[s.id] && res[s.id].ok) continue; const f = s.f, conn = f.ConnectorId ? conns.get(String(f.ConnectorId)) : null; let tmpl = null; try { tmpl = f.Template ? JSON.parse(f.Template) : null; } catch (x) {}
+      const body = JSON.stringify(tmpl ? mapT(tmpl, ctx) : ctx), ts = Math.floor(Date.now() / 1000), hd = { 'Content-Type': 'application/json', 'X-Orbit-Event': name, 'X-Orbit-Delivery': ctx.id };
+      if (f.Secret) hd['X-Orbit-Signature'] = 't=' + ts + ',v1=' + await hmacWith(f.Secret, ts + '.' + body);
+      let r; try { r = await callOut(env, conn, { url: conn ? '' : f.Url, path: f.Path, method: f.Method || 'POST', headers: hd, body }); } catch (x) { r = { ok: false, status: 0, text: x.message, ms: 0 }; }
+      res[s.id] = { ok: r.ok, status: r.status, at: new Date().toISOString(), ms: r.ms, reply: r.ok ? '' : r.text.slice(0, 300) };
+      try { await updRow(env, 'Api_Subscriptions', s.id, { LastAt: res[s.id].at, LastStatus: String(r.status), Sent: (Number(f.Sent) || 0) + (r.ok ? 1 : 0), Failed: (Number(f.Failed) || 0) + (r.ok ? 0 : 1) }); f.Sent = (Number(f.Sent) || 0) + (r.ok ? 1 : 0); f.Failed = (Number(f.Failed) || 0) + (r.ok ? 0 : 1); } catch (x) {} }
+    const allOk = targets.every(s => res[s.id] && res[s.id].ok), tries = (Number(e.f.Tries) || 0) + 1;
+    await updRow(env, 'Api_Events', e.id, allOk ? { Status: 'done', Tries: tries, Results: JSON.stringify(res), DoneAt: new Date().toISOString() } : tries > BACKOFF.length ? { Status: 'failed', Tries: tries, Results: JSON.stringify(res) } : { Status: 'retry', Tries: tries, Results: JSON.stringify(res), NextTry: new Date(Date.now() + BACKOFF[tries - 1] * 1000).toISOString() });
+    done.events++; }
+}
+async function hmacWith(secret, msg) { const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return hex(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(msg))); }
+async function allRows(env, list) { const { s, l } = await listId(env, list); let p = `/sites/${s}/lists/${l}/items?$expand=fields&$top=500`, out = []; while (p && out.length < 5000) { const r = await g(env, p); if (!r.ok) throw new Error('Reading ' + list + ' failed (' + r.status + ')'); const j = await r.json(); out = out.concat((j.value || []).map(x => ({ id: String(x.id), f: x.fields || {} }))); p = j['@odata.nextLink'] ? j['@odata.nextLink'].replace(/^https:\/\/graph\.microsoft\.com\/v1\.0/, '') : ''; } return out; }
+/* exports: every hour / day / week at a Dubai time (UTC+4) */
+function nextRun(f, from) { const now = from || Date.now(), [hh, mm] = (S_(f.At) || '06:00').split(':').map(Number), off = 4 * 3600e3;
+  if (f.Every === 'hour') { const d = new Date(now); d.setUTCMinutes(mm || 0, 0, 0); if (d.getTime() <= now) d.setUTCHours(d.getUTCHours() + 1); return d.toISOString(); }
+  const loc = new Date(now + off); loc.setUTCHours(hh || 0, mm || 0, 0, 0); let t = loc.getTime() - off; if (t <= now) t += 864e5;
+  if (f.Every === 'week') { const want = Number(f.Weekday) || 1; while (new Date(t + off).getUTCDay() !== want % 7) t += 864e5; } return new Date(t).toISOString(); }
+const csvCell = v => { if (v == null) return ''; if (typeof v === 'object') v = JSON.stringify(v); v = String(v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n\r;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+function toCsv(rows) { const cols = []; rows.forEach(r => Object.keys(r).forEach(k => { if (!cols.includes(k)) cols.push(k); })); return '﻿' + [cols.join(',')].concat(rows.map(r => cols.map(k => csvCell(r[k])).join(','))).join('\r\n'); }
+async function runExports(env, done, only) {
+  const rows = (await allRows(env, 'Api_Exports')).filter(x => only ? x.id === String(only) : x.f.Active === 'yes' && !(Date.parse(x.f.NextRun) > Date.now()));
+  for (const x of rows) { const f = x.f, now = new Date(); let result = '';
+    try { const r = RES[f.Resource]; if (!r && f.Resource !== 'stock') throw new Error('Unknown resource ' + f.Resource); const q = {}; new URLSearchParams(S_(f.Filter)).forEach((v, k) => { q[k] = v; });
+      let data; if (f.Resource === 'stock') { const s = await apiFile(env, 'stock.json'); data = s ? (await s.json()).data || [] : []; } else { if (S_(f.Since) === 'last' && f.LastRun) q.updated_since = f.LastRun; data = await readAll(env, r, q, 20000); }
+      const csv = f.Format !== 'json', body = csv ? toCsv(data) : JSON.stringify({ exportedAt: now.toISOString(), resource: f.Resource, count: data.length, data }, null, 1);
+      const stamp = new Date(now.getTime() + 4 * 3600e3).toISOString().slice(0, 16).replace(/[-:T]/g, ''), fname = (S_(f.Title).replace(/[^A-Za-z0-9_-]+/g, '_') || f.Resource) + '-' + stamp + (csv ? '.csv' : '.json'), type = csv ? 'text/csv; charset=utf-8' : 'application/json';
+      if (f.Dest === 'email') { const to = S_(f.Target).split(/[\s,;]+/).filter(mailOk); if (!to.length) throw new Error('No e-mail address'); const mb = env.API_MAILBOX || env.SHOP_MAILBOX; if (!mb) throw new Error('Set API_MAILBOX in the gateway');
+        if (body.length > 3e6) throw new Error('Too large for e-mail (' + Math.round(body.length / 1e6) + ' MB) — use the SharePoint folder');
+        const gr = await g(env, '/users/' + encodeURIComponent(mb) + '/sendMail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { subject: 'ORBIT export · ' + (f.Title || f.Resource) + ' · ' + data.length + ' rows', body: { contentType: 'Text', content: 'Attached: ' + fname + ' (' + data.length + ' rows) from ORBIT.' }, toRecipients: to.map(a => ({ emailAddress: { address: a } })), attachments: [{ '@odata.type': '#microsoft.graph.fileAttachment', name: fname, contentType: type, contentBytes: btoa(unescape(encodeURIComponent(body))) }] }, saveToSentItems: false }) });
+        if (!gr.ok) throw new Error('E-mail failed (' + gr.status + ')'); result = '✓ ' + data.length + ' rows e-mailed'; }
+      else if (f.Dest === 'url') { const conn = f.ConnectorId ? (await getRow(env, 'Api_Connectors', String(f.ConnectorId)) || {}).f : null; const r2 = await callOut(env, conn, { url: conn ? '' : S_(f.Target), path: conn ? S_(f.Target) : '', method: 'POST', headers: { 'Content-Type': type, 'X-Orbit-Export': fname }, body });
+        if (!r2.ok) throw new Error('The address answered ' + r2.status + ' ' + r2.text.slice(0, 120)); result = '✓ ' + data.length + ' rows sent (' + r2.status + ')'; }
+      else { const dir = (S_(f.Target) || 'exports/' + (S_(f.Title).replace(/[^A-Za-z0-9_-]+/g, '_') || f.Resource)).replace(/^\/+|\/+$/g, '').replace(/\.\./g, ''); await apiPut(env, dir + '/' + fname, body, type); result = '✓ ' + data.length + ' rows → ' + APIROOT + '/' + dir + '/' + fname; }
+    } catch (e) { result = '✕ ' + String(e.message || e).slice(0, 250); }
+    await updRow(env, 'Api_Exports', x.id, { LastRun: now.toISOString(), LastResult: result, NextRun: nextRun(f, now.getTime()) }); done.exports++; done.results.push(f.Title + ': ' + result); }
+}
+async function runJobs(env, o) {
+  o = o || {}; const done = { events: 0, exports: 0, results: [], errors: [] };
+  if (['TENANT_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'SITE_URL'].some(k => !env[k])) return done;
+  if (!o.exportId) { try { await deliverEvents(env, done); } catch (e) { if (!/not found/.test(e.message)) done.errors.push('events: ' + e.message); } }
+  try { await runExports(env, done, o.exportId); } catch (e) { if (!/not found/.test(e.message)) done.errors.push('exports: ' + e.message); }
+  CRON.last = { at: new Date().toISOString(), events: done.events, exports: done.exports, errors: done.errors.length }; return done;
+}
+
+/* ---------- OpenAPI 3 description (the API Portal shows it; tools like Postman import it) ---------- */
+function openapi(origin) {
+  const P = {}, err = { description: 'Error', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
+  P[API.base + '/me'] = { get: { tags: ['General'], summary: 'Who am I — key name and scopes', responses: { 200: { description: 'OK' }, 401: err } } };
+  P[API.base + '/stock'] = { get: { tags: ['stock'], summary: 'Stock on hand per item and warehouse (published by ORBIT every 10 minutes)', parameters: [{ name: 'item', in: 'query', schema: { type: 'string' } }, { name: 'warehouse', in: 'query', schema: { type: 'string' } }], responses: { 200: { description: 'OK' } } } };
+  P[API.base + '/requests/{id}'] = { get: { tags: ['General'], summary: 'Status of a write request (queued → done / failed, with the new document number)', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'OK' }, 404: err } } };
+  for (const [n, r] of Object.entries(RES)) {
+    const lp = [{ name: 'limit', in: 'query', schema: { type: 'integer', maximum: 500, default: 100 } }, { name: 'cursor', in: 'query', schema: { type: 'string' }, description: 'from "next" of the previous page' }, { name: 'updated_since', in: 'query', schema: { type: 'string', format: 'date-time' } }, { name: 'fields', in: 'query', schema: { type: 'string' }, description: 'comma-separated field names' }];
+    P[API.base + '/' + n] = { get: { tags: [r.g], summary: r.d, description: 'Any field can be used as an equality filter, e.g. ?status=approved (up to 3).', parameters: lp, responses: { 200: { description: 'OK', content: { 'application/json': { schema: { $ref: '#/components/schemas/Page' } } } }, 403: err } } };
+    if ((r.w || '').includes('c')) P[API.base + '/' + n].post = { tags: [r.g], summary: 'Create — queued and applied by ORBIT', parameters: [{ name: 'Idempotency-Key', in: 'header', schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' }, example: EXAMPLES[n] || {} } } }, responses: { 202: { description: 'Queued', content: { 'application/json': { schema: { $ref: '#/components/schemas/Queued' } } } }, 422: err } };
+    P[API.base + '/' + n + '/{key}'] = { get: { tags: [r.g], summary: 'One ' + n.replace(/s$/, '').replace(/_/g, ' ') + ' by ' + (r.key === 'id' ? 'id' : r.key + ' or id'), parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: { description: 'OK' }, 404: err } } };
+    if ((r.w || '').includes('u')) P[API.base + '/' + n + '/{key}'].patch = { tags: [r.g], summary: 'Change fields — queued and applied by ORBIT', parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }], requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } }, responses: { 202: { description: 'Queued' }, 422: err } };
+  }
+  return { openapi: '3.0.3', info: { title: 'ORBIT API', version: API.v, description: 'Read ORBIT data and send data in. Authorization: Bearer orbit_… (create keys in ORBIT → Integration → API Portal). Writes are queued and applied by ORBIT with its own rules; follow the request status or subscribe to the request.done event.' },
+    servers: [{ url: origin }], components: { securitySchemes: { key: { type: 'http', scheme: 'bearer' } }, schemas: { Error: { type: 'object', properties: { error: { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' }, details: { type: 'array', items: { type: 'string' } } } } } }, Page: { type: 'object', properties: { data: { type: 'array', items: { type: 'object' } }, count: { type: 'integer' }, next: { type: 'string', nullable: true } } }, Queued: { type: 'object', properties: { request: { type: 'object', properties: { id: { type: 'string' }, status: { type: 'string' }, statusUrl: { type: 'string' } } } } } } },
+    security: [{ key: [] }], paths: P };
+}
+const EXAMPLES = {
+  customers: { name: 'Al Noor Trading LLC', nameAr: 'النور للتجارة', trn: '100123456700003', email: 'accounts@alnoor.ae', phone: '0501234567', addressLine: 'Office 12, Al Qusais', city: 'Dubai', emirate: 'DXB' },
+  leads: { company: 'Blue Sea Restaurants', contact: 'Omar', phone: '0551234567', email: 'omar@bluesea.ae', source: 'website', notes: 'Wants a price list' },
+  items: { code: 'MLK-1L', name: 'Fresh milk 1 L', nameAr: 'حليب طازج 1 لتر', uom: 'PCS', vatCat: 'S', salesPrice: 6.5, barcode: '6291000000011', category: 'Dairy' },
+  suppliers: { name: 'Gulf Packaging FZE', trn: '100987654300003', email: 'sales@gulfpack.ae', paymentTerms: 30 },
+  sales_orders: { customerId: '12', custRef: 'PO-7781', deliveryDate: '2026-12-05', lines: [{ itemCode: 'MLK-1L', qty: 120, price: 6.19, disc: 0, vat: 'S' }], notes: 'Deliver before 9 am' },
+  purchase_orders: { supplierId: '4', deliveryDate: '2026-12-10', lines: [{ itemCode: 'BOT-1L', qty: 5000, price: 0.42, vat: 'S' }, { description: 'Freight', qty: 1, price: 350, vat: 'S', accountCode: '5300' }] },
+  supplier_bills: { supplierId: '4', supplierInvNo: 'INV-5521', billDate: '2026-12-01', lines: [{ description: 'Cartons', qty: 1, price: 1200, vat: 'S', accountCode: '5100' }] },
+  journals: { date: '2026-12-01', memo: 'Bank charges November', lines: [{ accountCode: '6200', debit: 52.5, description: 'Charges' }, { accountCode: '1120', credit: 52.5 }] }
+};

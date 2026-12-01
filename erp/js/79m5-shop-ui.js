@@ -320,8 +320,13 @@
   }
   async function takePaid(m, set, b) {
     const o = (b.orders || []).find(x => x.no === m.no); if (!o) throw new Error('No order ' + m.no);
-    if (m.ref) o.payRef = m.ref; if (o.payStatus === 'paid') return;
-    const r = await flow(set, { a: 'paycheck', ref: o.payRef, no: o.no }); if (!r || !r.paid) { await save(o, set); return; }
+    if (o.payStatus === 'paid') return;
+    /* a "paid" message is only a hint: the card company is asked, the payment must belong to this order (the gateway checks)
+       and the same payment may not be used for a second order. A new reference never replaces a good one unless it is paid. */
+    const ref = String(m.ref || o.payRef || '').slice(0, 200); if (!ref) return;
+    if ((b.orders || []).some(x => x.no !== o.no && x.payRef === ref && ['paid', 'mismatch', 'refund'].includes(x.payStatus))) throw new Error('Payment ' + ref + ' is already used by another order');
+    const r = await flow(set, { a: 'paycheck', ref, no: o.no }); if (!r || !r.paid) { if (!o.payRef) o.payRef = ref; await save(o, set); return; }
+    o.payRef = ref;
     await cardPaid(o, set, r, b); if (o.status === 'awaiting_payment') { o.status = set.autoConfirm ? 'confirmed' : 'review'; await save(o, set, P.tlOf(o.status), { mail: o.status === 'confirmed' ? 'confirmed' : '' }); } else await save(o, set);
   }
   /* the card company says paid: check the amount, post the receipt */

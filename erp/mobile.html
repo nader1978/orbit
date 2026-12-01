@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss: http://localhost:* http://127.0.0.1:*; frame-src 'self' blob: data: https://*.sharepoint.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self' https:">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="theme-color" content="#0f1a3a">
 <!-- ORBIT phone app: installable, full screen from the home screen -->
@@ -18,8 +20,8 @@
 <link rel="icon" type="image/svg+xml" href="icons/orbit-mark.svg?v=524">
 <link rel="alternate icon" type="image/png" href="icons/orbit-fav-64.png?v=524">
 <script>window.ORBIT_MOBILE = 1;   /* mobile.html = the ORBIT mobile app entry page (same files as index.html) */</script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<script src="js/vendor/xlsx-0.18.5.full.min.js"></script>
+<script src="js/vendor/emailjs-4.4.1.min.js"></script>
 <link rel="stylesheet" href="css/01-base.css?v=375">
 <link rel="stylesheet" href="css/02-mobile.css?v=375">
 <link rel="stylesheet" href="css/03-pro-theme.css?v=375">
@@ -177,6 +179,7 @@
       <div class="nav-item" data-view="inv-rep"><span class="icon">📊</span><span>Stock Reports</span></div>
       <div class="nav-item" data-view="mfg-bom"><span class="icon">🧩</span><span>Bills of Materials</span></div>
       <div class="nav-item" data-view="mfg-mo"><span class="icon">🏭</span><span>Production Orders</span></div>
+      <div class="nav-item" data-view="inv-3d"><span class="icon">🧊</span><span>3D Warehouse</span><span class="badge new">NEW</span></div>
       <div class="nav-item" data-view="inv-set"><span class="icon">⚙</span><span>Inventory Settings</span></div>
       <div class="nav-section-label">Budgets &amp; Fixed Assets</div>
       <div class="nav-item" data-view="bud-list"><span class="icon">🎯</span><span>Budgets</span><span class="badge new">NEW</span></div>
@@ -300,6 +303,7 @@
       <div class="view" id="view-inv-rep"></div>
       <div class="view" id="view-mfg-bom"></div>
       <div class="view" id="view-mfg-mo"></div>
+      <div class="view" id="view-inv-3d"></div>
       <div class="view" id="view-inv-set"></div>
       <div class="view" id="view-bud-list"></div>
       <div class="view" id="view-bud-rep"></div>
@@ -3066,7 +3070,7 @@
           <div class="card-header"><div class="card-title">🧭 Side panel layout</div><button id="navSetCollapse" class="ghost small" type="button" aria-expanded="true" title="Collapse or expand this section">▾ Collapse</button></div>
           <div class="card-desc">Arrange the side panel the way you work: rename groups, move sections between groups, change the order and choose which groups start collapsed. Your layout is saved for your account; an administrator can also save it as the default for everyone. A <strong>layout file</strong> (.json) lets you move it to another computer. What each user is allowed to open is set in <em>Users &amp; Roles → 🧭 Sections</em>.</div>
           <div id="navSetHost"></div>
-          <div class="btn-row" style="margin-top:10px;"><button id="navSetAdd" class="ghost small" type="button">➕ Add group</button><button id="navSetAuto" class="secondary small" type="button" title="Create suggested subgroups inside every main group (you can still edit them)">✨ Suggest subgroups for all groups</button><button id="navSetSave" class="success" type="button">💾 Save for me</button><button id="navSetDefault" class="secondary small" type="button" title="Publishes the layout to SharePoint so every user gets it">🌐 Publish for ALL users</button><label class="text-sm" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="navSetForce"> also replace users’ personal layouts</label><button id="navSetPull" class="ghost small" type="button">⬇ Load central layout</button><button id="navSetReset" class="ghost small" type="button">↺ Reset mine</button><button id="navSetExport" class="ghost small" type="button">⬇ Layout file</button><button id="navSetImportBtn" class="ghost small" type="button">⬆ Load layout file</button><input type="file" id="navSetFile" accept=".json,application/json" hidden><span id="navSetStatus" class="text-sm"></span></div>
+          <div class="btn-row" style="margin-top:10px;"><button id="navSetAdd" class="ghost small" type="button">➕ Add group</button><button id="navSetNfpc" class="secondary small" type="button" title="Move every NFPC page into one NFPC Operations group">🥛 All NFPC pages in one group</button><button id="navSetAuto" class="secondary small" type="button" title="Create suggested subgroups inside every main group (you can still edit them)">✨ Suggest subgroups for all groups</button><button id="navSetSave" class="success" type="button">💾 Save for me</button><button id="navSetDefault" class="secondary small" type="button" title="Publishes the layout to SharePoint so every user gets it">🌐 Publish for ALL users</button><label class="text-sm" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="navSetForce"> also replace users’ personal layouts</label><button id="navSetPull" class="ghost small" type="button">⬇ Load central layout</button><button id="navSetReset" class="ghost small" type="button">↺ Reset mine</button><button id="navSetExport" class="ghost small" type="button">⬇ Layout file</button><button id="navSetImportBtn" class="ghost small" type="button">⬆ Load layout file</button><input type="file" id="navSetFile" accept=".json,application/json" hidden><span id="navSetStatus" class="text-sm"></span></div>
         </div>
         <div class="card" id="hmSetCard">
           <div class="card-header"><div class="card-title">🏠 Switchboard (main page) appearance <span class="badge role-admin">ADMIN ONLY</span></div></div>
@@ -3225,7 +3229,7 @@
 <script src="js/02-users-and-roles-ui.js?v=522"></script>
 <script src="js/03-excel-styling-fetch-lists-profiles.js?v=531"></script>
 <script src="js/04-confirm-combo-csv.js?v=375"></script>
-<script src="js/05-dropdown-sources-uploader.js?v=375"></script>
+<script src="js/05-dropdown-sources-uploader.js?v=536"></script>
 <script src="js/06-warehouse-fefo-batch-allocation.js?v=375"></script>
 <script src="js/07-warehouse-fefo-lookup-uom.js?v=375"></script>
 <script src="js/08-uom-tracker-attachments.js?v=426"></script>
@@ -3278,7 +3282,7 @@
 <script src="js/47-foc-release-voucher.js?v=375"></script>
 <script src="js/47b-foc-stock-link.js?v=375"></script>
 <script src="js/48-list-analytics.js?v=375"></script>
-<script src="js/49-side-panel-batch-allocation-tabs.js?v=535"></script>
+<script src="js/49-side-panel-batch-allocation-tabs.js?v=537"></script>
 <script src="js/50-logistics-ready-plan.js?v=375"></script>
 <script src="js/51-location-scope.js?v=378"></script>
 <script src="js/52-title-profiles.js?v=375"></script>
@@ -3294,7 +3298,7 @@
 <script src="js/59e-wh-overview.js?v=491"></script>
 <script src="js/59f-consolidated-inventory.js?v=375"></script>
 <script src="js/59c-wh3d-picks-link.js?v=375"></script>
-<script src="js/60-update-check.js?v=535"></script>
+<script src="js/60-update-check.js?v=537"></script>
 <script src="js/56-mod-equipment-workshop.js?v=375"></script>
 <script src="js/61-col-tools.js?v=375"></script>
 <script src="js/62-mod-rack-condition.js?v=465"></script>
@@ -3309,7 +3313,7 @@
 <script src="js/68b-whs-daily-temp-dashboards.js?v=375"></script>
 <script src="js/69-progress-popup.js?v=375"></script>
 <script src="js/70-chart-motion.js?v=375"></script>
-<script src="js/71-mobile-app.js?v=535"></script>
+<script src="js/71-mobile-app.js?v=537"></script>
 <script src="js/72-mgw-shared-utilization.js?v=375"></script>
 <script src="js/73-fd-weekly-transfer.js?v=375"></script>
 <script src="js/75-driver-compliance.js?v=376"></script>
@@ -3332,9 +3336,11 @@
 <script src="js/79h2-fin-screens.js?v=522"></script>
 <script src="js/79h3-rec-core.js?v=522"></script>
 <script src="js/79h4-rec-screens.js?v=522"></script>
-<script src="js/79i0-inv-core.js?v=522"></script>
+<script src="js/79i0-inv-core.js?v=537"></script>
 <script src="js/79i1-inv-store.js?v=522"></script>
 <script src="js/79i2-inv-screens.js?v=522"></script>
+<script src="js/79i3-wh3d-core.js?v=537"></script>
+<script src="js/79i4-wh3d-screen.js?v=537"></script>
 <script src="js/79j0-bfa-core.js?v=522"></script>
 <script src="js/79j1-bfa-store.js?v=522"></script>
 <script src="js/79j2-bfa-screens.js?v=522"></script>
@@ -3350,12 +3356,12 @@
 <script src="js/79m2-sal-mail.js?v=527"></script>
 <script src="js/79m3-web-stats.js?v=530"></script>
 <script src="js/79m4-shop-core.js?v=535"></script>
-<script src="js/79m5-shop-ui.js?v=535"></script>
+<script src="js/79m5-shop-ui.js?v=536"></script>
 <script src="js/79m6-shop-screens.js?v=535"></script>
 <script src="js/79n0-api-core.js?v=534"></script>
 <script src="js/79n1-api-ui.js?v=534"></script>
 <script src="js/79n0-about-orbit.js?v=527"></script>
-<script src="js/79g1-desktop-einvoice.js?v=535"></script>
+<script src="js/79g1-desktop-einvoice.js?v=537"></script>
 <script src="js/99-boot.js?v=375"></script>
 <script src="js/82-movement-guard.js?v=375"></script>
 <script src="js/83-division-dash.js?v=450"></script>
@@ -3366,7 +3372,7 @@
 <script src="js/89-win-ctl.js?v=472"></script>
 <script src="js/90-secure-connection.js?v=401"></script>
 <script src="js/91-forklift-energy.js?v=404"></script>
-<script src="js/92-attendance-location-scope.js?v=409"></script>
+<script src="js/92-attendance-location-scope.js?v=536"></script>
 <script src="js/93-production-daily.js?v=413"></script>
 <script src="js/94-team-tasks.js?v=450"></script>
 <script src="js/95-ai-report.js?v=461"></script>

@@ -133,6 +133,37 @@ For a shop that keeps **no stock** and buys each order from a supplier (includin
 
 **Accounting:** the PO lines go to the cost-of-web-sales account (no inventory), the supplier's bill is entered against the PO in Procurement (3-way match), the sale goes through the sales order and e-invoice as before. Cash on delivery collected by the supplier's courier is recorded in Finance → Web payments.
 
+## 2D · Marketplace — other sellers on your shop (gateway 2.2.0)
+
+Other businesses sell their products through your shop. **You collect the customer's money, keep your fees and pay the seller the rest.**
+
+**Set up (once)**
+1. Gateway: paste the new `orbit-shop-gateway.js` (version 2.2.0) → Deploy. Sellers use the same `SESSION_SECRET` and `SHOP_MAILBOX` as customer accounts.
+2. Website: upload `shop/seller.html` next to the shop's `index.html`. The seller page address is *your shop address* + `seller.html`; the shop footer shows a "Sell with us" link once the marketplace is open.
+3. ORBIT → Distributions → Online Shop → **Marketplace** → Set up: create the lists and add the fee account (4150 Marketplace fees & commission).
+4. Marketplace → Settings: choose the default fee plan, the delivery mode, the payout methods you offer, the return window, the statement cycle and VAT on fees. Write your seller terms. Then choose **Open** and Save. Saving publishes the settings to the website.
+
+**Fee plans** (each seller can have its own):
+| Plan | What the seller pays |
+|---|---|
+| Commission % | a % of each sale (excl. VAT); you can give some categories another % (`electronics: 8, fashion: 15`) |
+| Monthly fee + commission | a fixed amount for every calendar month, plus a % (can be 0) |
+| Fixed fee per order | a set amount for each seller order |
+VAT (5% by default) is added on the fees. Sellers with a TRN also get the VAT on their goods; you reclaim it as input VAT.
+
+**Daily work**
+- *Sellers*: approve a new registration. ORBIT gives the seller a code (SLR-001…) and a supplier account, and e-mails the seller. Here you also set the fee plan and delivery mode, approve the requested payout method (IBAN check-digits are verified), and suspend, re-activate or reject a seller.
+- *Products*: approve a submitted product. It becomes an inventory item (`SLR-001-SKU`) and a published shop product shown as "Sold by …". You can also ask the seller for changes or reject the product. When a seller changes the price, text or photos, the product needs a new review. Switching it to "not available now" does not.
+- *Orders*: a confirmed web order with seller items creates one seller order per seller and waits in "Ordered from supplier".
+  - **Seller ships direct:** when the seller marks it shipped, the customer's order goes "out for delivery". It becomes delivered when the seller marks it delivered.
+  - **Seller ships via your warehouse:** when you mark the goods received (or when an order also has your own items), the order goes to picking and your drivers deliver it as usual.
+  - A seller cancelling sends the customer's order back to review.
+- *Statements*: **Make statements** collects, for each seller, the delivered orders that are past the return window, returns of orders already settled, and monthly fees. The fees are worked out automatically.
+  - **Approve & post** books: cost of sales (and input VAT) / seller payable / fee income / VAT on fees.
+  - **Record the payment** books the payout (seller payable / bank) using the seller's approved method.
+
+**Security**: a seller signs in with an e-mail code; a seller key is signed separately from customer keys. A seller only reaches its own products, orders and statements. Customer contact details are shown only for orders the seller ships directly, and only until they are delivered. Photos: JPG / PNG / WebP up to 2 MB, at most 6 per product. Bank details reach the browser masked (AE07 •••• 3456).
+
 ## 2 · Or: the Power Automate flow (Premium licence for the HTTP trigger)
 
 Create an **Instant cloud flow → "When an HTTP request is received"**.

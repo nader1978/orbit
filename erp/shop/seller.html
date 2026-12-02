@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Sell with us</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--c:#0f766e;--ink:#0f172a;--mute:#64748b;--line:#e2e8f0;--bg:#f6f7f9;--card:#fff;--ok:#15803d;--bad:#dc2626;--warn:#b45309;--f:'Plus Jakarta Sans',system-ui,sans-serif}
+html[dir=rtl]{--f:'IBM Plex Sans Arabic','Plus Jakarta Sans',system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;font-family:var(--f);background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5}
+a{color:var(--c)}button,input,select,textarea{font:inherit;color:inherit}
+header{background:var(--c);color:#fff}header .in{max-width:1100px;margin:auto;padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header b{font-size:18px}header .sp{flex:1}header button,header a.hb{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:10px;padding:9px 12px;cursor:pointer;text-decoration:none;min-height:40px}
+main{max-width:1100px;margin:auto;padding:18px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.panel h2{margin:0 0 6px;font-size:20px}.panel h3{margin:0 0 10px;font-size:16px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+label.f{display:block;font-size:13px;font-weight:600;color:#334155}label.f input,label.f select,label.f textarea{display:block;width:100%;margin-top:5px;padding:11px 12px;border:1.5px solid #cbd5e1;border-radius:11px;background:#fff;min-height:44px}
+label.f textarea{min-height:90px}label.f.bad input,label.f.bad select{border-color:var(--bad)}.hint{font-size:12.5px;color:var(--mute)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--c);color:#fff;border:0;border-radius:12px;padding:11px 18px;font-weight:700;cursor:pointer;min-height:44px;text-decoration:none}
+.btn.g{background:#fff;color:var(--ink);border:1.5px solid var(--line)}.btn.r{background:var(--bad)}.btn:disabled{opacity:.55;cursor:default}.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px}.tabs button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:9px 15px;font-weight:650;cursor:pointer;white-space:nowrap;min-height:42px}.tabs button.on{background:var(--c);border-color:var(--c);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}.kpis div{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}.kpis span{font-size:12.5px;color:var(--mute);display:block}.kpis b{font-size:20px}
+.pill{display:inline-block;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--pc) 14%,#fff);color:var(--pc)}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:start;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:end}.scroll{overflow-x:auto}
+.note{border-radius:12px;padding:11px 14px;margin:10px 0;font-size:14px;background:#eff6ff;color:#1e3a8a}.note.w{background:#fffbeb;color:#92400e}.note.b{background:#fef2f2;color:#991b1b}.note.ok{background:#f0fdf4;color:#166534}
+.ims{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.ims span{position:relative}.ims img{width:84px;height:84px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}.ims button{position:absolute;top:-6px;inset-inline-end:-6px;width:26px;height:26px;border-radius:50%;border:0;background:var(--bad);color:#fff;cursor:pointer}
+.code{font-size:28px;letter-spacing:.3em;text-align:center}.terms{white-space:pre-line;max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:12px;background:#f8fafc;font-size:13.5px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:11px 18px;border-radius:12px;opacity:0;transition:.2s;pointer-events:none;z-index:9;max-width:90vw}#toast.on{opacity:1}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:10px 0}.chk input{width:20px;height:20px;margin-top:2px}
+.ord{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;background:#fff}.ord h4{margin:0 0 4px;font-size:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header><div class="in"><b id="shopName">Sell with us</b><span class="sp"></span><a class="hb" id="shopLink" href="./">🛍</a><button type="button" id="lang">عربي</button><button type="button" id="out" hidden>⎋</button></div></header>
+<main id="app"><div class="panel">…</div></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  const CFG = window.SHOP_CONFIG || {}, $ = s => document.querySelector(s), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const LS = { get: (k, d) => { try { const v = localStorage.getItem('seller_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem('seller_' + k, JSON.stringify(v)); } catch (e) {} }, del: k => { try { localStorage.removeItem('seller_' + k); } catch (e) {} } };
+  const T = {
+    en: { title: 'Sell with us', intro: 'Reach our customers across the UAE. Register your business, add your products — we review them, take the orders and the payments, and pay you the rest after our fees.', reg: 'Register as a seller', signin: 'Sign in', company: 'Company / trade name', contact: 'Contact person', email: 'E-mail', phone: 'Mobile (UAE)', license: 'Trade licence number', licenseExp: 'Licence expiry', trn: 'TRN (if VAT registered)', emirate: 'Emirate', city: 'City / area', line: 'Business address', ship: 'Delivery', shipD: 'I ship to the customer myself', shipW: 'I send goods to your warehouse — you deliver', agree: 'I have read and accept the seller terms', sendCode: 'Send me a code', code: 'Code from your e-mail', verify: 'Confirm', codeSent: 'We sent a 6-digit code to {to}', closed: 'The marketplace is not open for new sellers yet.', back: 'Back',
+      pending: 'Thank you! Your registration is waiting for our approval. We will e-mail you. You can already prepare your payout details.', suspended: 'Your seller account is suspended.', overview: 'Overview', products: 'Products', orders: 'Orders', statements: 'Statements', payout: 'Payout', profile: 'Account', newP: '＋ Add product', save: 'Save', saveSend: 'Save & send for review',
+      name: 'Product name (English)', nameAr: 'Product name (Arabic)', sku: 'Your SKU / reference', category: 'Category', brand: 'Brand', price: 'Price incl. VAT (AED)', wasPrice: '"Was" price (optional)', available: 'Available now', leadDays: 'Ships in (days)', minQty: 'Min qty', maxQty: 'Max qty per order', uom: 'Unit', descEn: 'Description (English)', descAr: 'Description (Arabic)', photos: 'Photos (up to 6)', addPhotos: 'Add photos',
+      st_pending: 'Waiting for review', st_approved: 'Approved — on the website', st_rejected: 'Rejected', st_changes: 'Changes requested', o_new: 'New', o_accepted: 'Accepted', o_shipped: 'Shipped', o_received: 'Received by us', o_delivered: 'Delivered', o_cancelled: 'Cancelled', o_returned: 'Returned',
+      accept: 'Accept', cancel: 'Cannot fulfil', ship: 'Mark shipped', delivered: 'Mark delivered', tracking: 'Tracking / driver / note', shipTo: 'Ship to', sendWh: 'Send to our warehouse', noItems: 'Nothing yet.', k_open: 'Open orders', k_new: 'New orders', k_sales: 'Sales', k_unsettled: 'Earned, not yet settled', k_due: 'Approved, to be paid', k_paid: 'Paid to you',
+      payNow: 'Approved payout method', payReq: 'Requested (waiting for approval)', method: 'Method', iban: 'IBAN (AE…)', bank: 'Bank', holder: 'Account holder', reqPay: 'Request this payout method', none: 'None yet', goods: 'Sales', goodsVat: 'VAT', fees: 'Fees', feeVat: 'VAT on fees', net: 'Net', youGet: 'Paid to you', youOwe: 'You owe', terms: 'Seller terms', termsNew: 'Our seller terms changed — please read and accept them to continue.', acceptTerms: 'Accept the terms', planT: 'Your fee plan', p_commission: '{pct}% commission', p_monthly: '{mon} a month + {pct}%', p_fixed: '{fix} per order', signOut: 'Sign out', saved: 'Saved', sentRev: 'Sent for review', wait: 'Please wait…',
+      e_bad_data: 'Please check the marked fields.', e_exists: 'This e-mail is already registered — sign in.', e_no_account: 'No seller registration with this e-mail.', e_bad_code: 'The code is not right.', e_expired: 'The code expired — ask for a new one.', e_session: 'Please sign in again.', e_wait: 'Please wait a minute and try again.', e_terms: 'Please accept the updated terms first.', e_off: 'The marketplace is closed right now.', e_pending: 'Your account is waiting for approval.', e_blocked: 'This seller account is closed.' },
+    ar: { title: 'بِع معنا', intro: 'اعرض منتجاتك لعملائنا في كل الإمارات. سجّل نشاطك وأضف منتجاتك — نراجعها ونستلم الطلبات والمدفوعات ونحوّل لك المبلغ بعد خصم رسومنا.', reg: 'التسجيل كبائع', signin: 'تسجيل الدخول', company: 'اسم الشركة / الاسم التجاري', contact: 'الشخص المسؤول', email: 'البريد الإلكتروني', phone: 'الجوال (الإمارات)', license: 'رقم الرخصة التجارية', licenseExp: 'انتهاء الرخصة', trn: 'الرقم الضريبي (إن وجد)', emirate: 'الإمارة', city: 'المدينة / المنطقة', line: 'عنوان النشاط', ship: 'التوصيل', shipD: 'أوصل للعميل بنفسي', shipW: 'أرسل البضاعة لمستودعكم — وأنتم توصلون', agree: 'قرأت شروط البائعين وأوافق عليها', sendCode: 'أرسل لي الرمز', code: 'الرمز من بريدك', verify: 'تأكيد', codeSent: 'أرسلنا رمزاً من 6 أرقام إلى {to}', closed: 'السوق غير متاح للبائعين الجدد حالياً.', back: 'رجوع',
+      pending: 'شكراً! تسجيلك بانتظار موافقتنا وسنراسلك. يمكنك تجهيز بيانات استلام المدفوعات الآن.', suspended: 'حساب البائع موقوف.', overview: 'نظرة عامة', products: 'المنتجات', orders: 'الطلبات', statements: 'كشوف الحساب', payout: 'استلام المدفوعات', profile: 'الحساب', newP: '＋ إضافة منتج', save: 'حفظ', saveSend: 'حفظ وإرسال للمراجعة',
+      name: 'اسم المنتج (إنجليزي)', nameAr: 'اسم المنتج (عربي)', sku: 'رمز المنتج لديك', category: 'الفئة', brand: 'العلامة التجارية', price: 'السعر شامل الضريبة (درهم)', wasPrice: 'السعر قبل الخصم (اختياري)', available: 'متوفر الآن', leadDays: 'الشحن خلال (أيام)', minQty: 'أقل كمية', maxQty: 'أقصى كمية للطلب', uom: 'الوحدة', descEn: 'الوصف (إنجليزي)', descAr: 'الوصف (عربي)', photos: 'الصور (حتى 6)', addPhotos: 'إضافة صور',
+      st_pending: 'بانتظار المراجعة', st_approved: 'معتمد — على الموقع', st_rejected: 'مرفوض', st_changes: 'مطلوب تعديلات', o_new: 'جديد', o_accepted: 'مقبول', o_shipped: 'تم الشحن', o_received: 'استلمناه', o_delivered: 'تم التسليم', o_cancelled: 'ملغى', o_returned: 'مرتجع',
+      accept: 'قبول', cancel: 'لا أستطيع التنفيذ', ship: 'تم الشحن', delivered: 'تم التسليم', tracking: 'رقم التتبع / السائق / ملاحظة', shipTo: 'الشحن إلى', sendWh: 'أرسل إلى مستودعنا', noItems: 'لا شيء بعد.', k_open: 'طلبات مفتوحة', k_new: 'طلبات جديدة', k_sales: 'المبيعات', k_unsettled: 'مستحق لم يُسوَّ بعد', k_due: 'معتمد للدفع', k_paid: 'مدفوع لك',
+      payNow: 'طريقة الدفع المعتمدة', payReq: 'مطلوبة (بانتظار الموافقة)', method: 'الطريقة', iban: 'رقم الآيبان (AE…)', bank: 'البنك', holder: 'اسم صاحب الحساب', reqPay: 'طلب اعتماد هذه الطريقة', none: 'لا يوجد بعد', goods: 'المبيعات', goodsVat: 'الضريبة', fees: 'الرسوم', feeVat: 'ضريبة الرسوم', net: 'الصافي', youGet: 'مدفوع لك', youOwe: 'مستحق عليك', terms: 'شروط البائعين', termsNew: 'تم تحديث شروط البائعين — يرجى قراءتها والموافقة للمتابعة.', acceptTerms: 'أوافق على الشروط', planT: 'خطة الرسوم', p_commission: 'عمولة {pct}%', p_monthly: '{mon} شهرياً + {pct}%', p_fixed: '{fix} لكل طلب', signOut: 'خروج', saved: 'تم الحفظ', sentRev: 'أُرسل للمراجعة', wait: 'يرجى الانتظار…',
+      e_bad_data: 'يرجى مراجعة الحقول المحددة.', e_exists: 'هذا البريد مسجّل — سجّل الدخول.', e_no_account: 'لا يوجد بائع بهذا البريد.', e_bad_code: 'الرمز غير صحيح.', e_expired: 'انتهت صلاحية الرمز — اطلب رمزاً جديداً.', e_session: 'يرجى تسجيل الدخول مجدداً.', e_wait: 'انتظر دقيقة وحاول مرة أخرى.', e_terms: 'يرجى الموافقة على الشروط المحدثة أولاً.', e_off: 'السوق مغلق حالياً.', e_pending: 'حسابك بانتظار الموافقة.', e_blocked: 'حساب البائع مغلق.' } };
+  let L = LS.get('lang', (navigator.language || '').startsWith('ar') ? 'ar' : 'en');
+  const t = (k, o) => String((T[L] || T.en)[k] || T.en[k] || k).replace(/\{(\w+)\}/g, (m, x) => o && o[x] != null ? o[x] : m);
+  const EMIR = [['AUH', 'Abu Dhabi', 'أبوظبي'], ['DXB', 'Dubai', 'دبي'], ['SHJ', 'Sharjah', 'الشارقة'], ['AJM', 'Ajman', 'عجمان'], ['UAQ', 'Umm Al Quwain', 'أم القيوين'], ['RAK', 'Ras Al Khaimah', 'رأس الخيمة'], ['FUJ', 'Fujairah', 'الفجيرة']];
+  const PAYW = { bank: ['Bank transfer (IBAN)', 'تحويل بنكي (آيبان)'], cheque: ['Cheque', 'شيك'], cash: ['Cash', 'نقداً'] };
+  const COL = { pending: '#b45309', approved: '#15803d', rejected: '#64748b', changes: '#c2410c', new: '#b45309', accepted: '#2563eb', shipped: '#0891b2', received: '#7c3aed', delivered: '#15803d', cancelled: '#64748b', returned: '#475569', paid: '#15803d' };
+  const money = n => 'AED ' + Number(n || 0).toLocaleString('en-AE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const toast = m => { const e = $('#toast'); e.textContent = m; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); };
+  let API = CFG.api || '', SHOP = null, SES = LS.get('sess', ''), ME = null, MK = null, ST = { v: 'home', tab: 'over', data: {}, bad: [] };
+
+  async function api(body) { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(Object.assign({ lang: L }, body)) }); let j = {}; try { j = await r.json(); } catch (e) {} j.st = r.status; return j; }
+  const err = j => t('e_' + j.code) !== 'e_' + j.code ? t('e_' + j.code) : (j.error || 'Error');
+  const img = f => !f ? '' : API + (API.includes('?') ? '&' : '?') + 'a=img&f=' + encodeURIComponent(f);
+  async function boot() {
+    document.documentElement.lang = L; document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr'; $('#lang').textContent = L === 'ar' ? 'English' : 'عربي';
+    try { let cat = null; if (API) { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ a: 'catalog' }) }); cat = await r.json(); }
+      else { const r = await fetch((CFG.data || 'data/') + 'catalog.json', { cache: 'no-cache' }); cat = await r.json(); API = (cat.shop || {}).api || ''; }
+      SHOP = cat.shop || {}; } catch (e) { SHOP = {}; }
+    if (SHOP.color) document.documentElement.style.setProperty('--c', SHOP.color); $('#shopName').textContent = (L === 'ar' && SHOP.ar ? SHOP.ar : SHOP.name || '') + ' · ' + t('title'); document.title = t('title') + ' · ' + (SHOP.name || '');
+    if (SES) { await loadMe(); } render();
+  }
+  async function loadMe() { const j = await api({ a: 'sel_me', s: SES }); if (!j.ok) { if (j.code === 'session') signOut(); return; } ME = j.me; MK = j.mkt; ST.v = 'dash'; await loadTab(); }
+  async function loadTab() { const tab = ST.tab, a = { products: 'sel_products', orders: 'sel_orders', statements: 'sel_statements' }[tab] || (tab === 'over' ? 'sel_orders' : '');
+    if (!a || !ME || ME.status === 'pending' && tab !== 'payout') return; const j = await api({ a, s: SES }); if (j.ok) ST.data[tab === 'over' ? 'orders' : tab] = j.list; else if (j.code === 'session') signOut();
+    if (tab === 'over') { const s = await api({ a: 'sel_statements', s: SES }); if (s.ok) ST.data.statements = s.list; } }
+  function signOut() { if (SES) api({ a: 'sel_out', s: SES }).catch(() => {}); SES = ''; ME = null; LS.del('sess'); ST = { v: 'home', tab: 'over', data: {}, bad: [] }; render(); }
+  const pill = (s, k) => `<span class="pill" style="--pc:${COL[s] || '#64748b'}">${esc(t(k + s))}</span>`;
+  const field = (k, inner, cls) => `<label class="f${ST.bad.includes(k) ? ' bad' : ''}${cls ? ' ' + cls : ''}">${esc(t(k))}${inner}</label>`;
+  const inp = (k, v, at) => field(k, `<input name="${k}" value="${esc(v == null ? '' : v)}" ${at || ''}>`);
+
+  /* ---------- views ---------- */
+  function render() {
+    const app = $('#app'); $('#out').hidden = !ME; $('#out').title = t('signOut'); $('#shopLink').href = './';
+    if (SHOP && SHOP.mkt && SHOP.mkt.on === false && !ME) { app.innerHTML = `<div class="panel"><h2>${t('title')}</h2><p>${t('closed')}</p></div>`; return; }
+    if (ST.v === 'home') app.innerHTML = `<div class="panel"><h2>${t('title')}</h2><p>${t('intro')}</p><div class="btns"><button class="btn" type="button" data-go="reg">${t('reg')}</button><button class="btn g" type="button" data-go="login">${t('signin')}</button></div></div>`;
+    else if (ST.v === 'reg') app.innerHTML = regView();
+    else if (ST.v === 'login') app.innerHTML = `<div class="panel" style="max-width:520px"><h2>${t('signin')}</h2><form id="fLogin">${inp('email', ST.email || '', 'type="email" autocomplete="email" required')}<div class="btns"><button class="btn" type="submit">${t('sendCode')}</button><button class="btn g" type="button" data-go="home">${t('back')}</button></div></form></div>`;
+    else if (ST.v === 'code') app.innerHTML = `<div class="panel" style="max-width:520px"><h2>${t('verify')}</h2><p>${t('codeSent', { to: esc(ST.to) })}</p><form id="fCode">${field('code', '<input name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>')}<div class="btns"><button class="btn" type="submit">${t('verify')}</button><button class="btn g" type="button" data-go="${ST.purpose === 'signup' ? 'reg' : 'login'}">${t('back')}</button></div></form></div>`;
+    else app.innerHTML = dash();
+    const c = app.querySelector('input.code'); if (c) c.focus();
+  }
+  function regView() { const d = ST.reg || {}, m = (SHOP && SHOP.mkt) || {};
+    return `<div class="panel"><h2>${t('reg')}</h2><form id="fReg"><div class="grid2">${inp('company', d.company, 'required')}${inp('contact', d.contact, 'required')}${inp('email', d.email, 'type="email" required')}${inp('phone', d.phone, 'inputmode="tel" placeholder="050 123 4567" required')}${inp('license', d.license, 'required')}${inp('licenseExp', d.licenseExp, 'type="date"')}${inp('trn', d.trn, 'inputmode="numeric" placeholder="100…"')}
+      ${field('emirate', `<select name="emirate" required><option value=""></option>${EMIR.map(e => `<option value="${e[0]}"${d.emirate === e[0] ? ' selected' : ''}>${L === 'ar' ? e[2] : e[1]}</option>`).join('')}</select>`)}${inp('city', d.city)}${inp('line', d.line)}
+      ${field('ship', `<select name="ship"><option value="direct"${d.ship !== 'warehouse' ? ' selected' : ''}>${t('shipD')}</option><option value="warehouse"${d.ship === 'warehouse' ? ' selected' : ''}>${t('shipW')}</option></select>`)}</div>
+      <h3 style="margin-top:16px">${t('terms')}</h3><div class="terms">${esc(m.terms || '—')}</div><label class="chk${ST.bad.includes('agree') ? ' bad' : ''}"><input type="checkbox" name="agree"${d.agree ? ' checked' : ''}><span>${t('agree')}</span></label>
+      <div class="btns"><button class="btn" type="submit">${t('sendCode')}</button><button class="btn g" type="button" data-go="home">${t('back')}</button></div></form></div>`; }
+  const planTxt = p => !p ? '' : t('p_' + p.type, { pct: p.pct, mon: money(p.monthly), fix: money(p.fixed) });
+  function dash() {
+    const me = ME || {}, tabs = [['over', t('overview')], ['products', t('products')], ['orders', t('orders')], ['statements', t('statements')], ['payout', t('payout')], ['profile', t('profile')]];
+    let body = '';
+    if (me.termsNeed) return `<div class="panel"><h2>${t('terms')}</h2><div class="note w">${t('termsNew')}</div><div class="terms">${esc((MK || {}).terms || '')}</div><div class="btns"><button class="btn" type="button" data-act="terms">${t('acceptTerms')}</button></div></div>`;
+    const head = `<div class="panel"><h2>${esc(me.company)} ${me.code ? '· ' + esc(me.code) : ''}</h2><div class="hint">${esc(me.email)} · ${esc(me.phone)}${me.plan ? ' · ' + t('planT') + ': ' + esc(planTxt(me.plan)) : ''}</div>${me.status === 'pending' ? `<div class="note w">${t('pending')}</div>` : me.status === 'suspended' ? `<div class="note b">${t('suspended')} ${esc(me.why || '')}</div>` : ''}</div>`;
+    if (me.status === 'pending' && !['payout', 'profile'].includes(ST.tab)) ST.tab = 'payout';
+    const tb = `<div class="tabs">${tabs.filter(([k]) => me.status !== 'pending' || ['payout', 'profile'].includes(k)).map(([k, x]) => `<button type="button" data-tab="${k}" class="${ST.tab === k ? 'on' : ''}">${esc(x)}</button>`).join('')}</div>`;
+    const tab = ST.tab;
+    if (tab === 'over') { const os = ST.data.orders || [], ss = ST.data.statements || []; const sales = os.filter(o => ['shipped', 'received', 'delivered'].includes(o.status)).reduce((s, o) => s + o.gross, 0);
+      body = `<div class="kpis"><div><span>${t('k_new')}</span><b>${os.filter(o => o.status === 'new').length}</b></div><div><span>${t('k_open')}</span><b>${os.filter(o => ['new', 'accepted', 'shipped'].includes(o.status)).length}</b></div><div><span>${t('k_sales')}</span><b>${money(sales)}</b></div><div><span>${t('k_due')}</span><b>${money(ss.filter(s => s.status === 'approved').reduce((x, s) => x + s.net, 0))}</b></div><div><span>${t('k_paid')}</span><b>${money(ss.filter(s => s.status === 'paid').reduce((x, s) => x + s.net, 0))}</b></div></div>`
+        + (os.filter(o => o.status === 'new').length ? `<div class="note w">${t('k_new')}: ${os.filter(o => o.status === 'new').map(o => esc(o.no)).join(', ')} — <a href="#" data-tab="orders">${t('orders')}</a></div>` : ''); }
+    else if (tab === 'products') body = ST.edit ? prodForm() : `<div class="btns" style="margin:0 0 12px"><button class="btn" type="button" data-act="newP">${t('newP')}</button></div>` + ((ST.data.products || []).length ? `<div class="panel scroll"><table><thead><tr><th></th><th>${t('name')}</th><th class="n">${t('price')}</th><th></th><th></th></tr></thead><tbody>${ST.data.products.map(p => `<tr><td>${p.images[0] ? `<img src="${esc(img(p.images[0].f))}" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:8px">` : ''}</td><td><b>${esc(p.name)}</b><div class="hint">${esc(p.sku)} · ${esc(p.category)}${p.available ? '' : ' · ✕ ' + t('available')}</div>${p.reason ? `<div class="hint" style="color:var(--warn)">${esc(p.reason)}</div>` : ''}</td><td class="n">${money(p.price)}</td><td>${pill(p.status, 'st_')}</td><td><button class="btn g" type="button" data-edit="${esc(p.id)}">✎</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="panel">${t('noItems')}</div>`);
+    else if (tab === 'orders') body = (ST.data.orders || []).length ? ST.data.orders.map(o => { const acts = [];
+        if (o.status === 'new') acts.push(`<button class="btn" type="button" data-so="${o.id}" data-to="accepted">${t('accept')}</button><button class="btn g" type="button" data-so="${o.id}" data-to="cancelled">${t('cancel')}</button>`);
+        if (o.status === 'accepted') acts.push(`<input data-trk="${o.id}" placeholder="${esc(t('tracking'))}" style="flex:1;min-width:180px;padding:10px;border:1.5px solid #cbd5e1;border-radius:10px"><button class="btn" type="button" data-so="${o.id}" data-to="shipped">${o.ship === 'warehouse' ? t('sendWh') : t('ship')}</button>`);
+        if (o.status === 'shipped' && o.ship === 'direct') acts.push(`<button class="btn" type="button" data-so="${o.id}" data-to="delivered">${t('delivered')}</button>`);
+        const to = o.to || {}; return `<div class="ord"><h4>${esc(o.no)} ${pill(o.status, 'o_')}</h4><div class="hint">${new Date(o.placedAt).toLocaleString(L === 'ar' ? 'ar-AE' : 'en-AE')} · ${money(o.gross)}${o.tracking ? ' · ' + esc(o.tracking) : ''}${o.statement ? ' · ' + esc(o.statement) : ''}</div>
+          <div>${o.lines.map(l => esc(l.description) + ' × ' + l.qty + ' ' + esc(l.uom || '')).join('<br>')}</div><div class="hint" style="margin-top:6px">${o.ship === 'warehouse' ? '🏬 ' + t('sendWh') : '🚚 ' + t('shipTo') + ': ' + esc([to.name, to.phone, to.line, to.building, to.landmark, to.area, to.emirate].filter(Boolean).join(' · '))}</div>${acts.length ? `<div class="btns">${acts.join('')}</div>` : ''}</div>`; }).join('') : `<div class="panel">${t('noItems')}</div>`;
+    else if (tab === 'statements') body = (ST.data.statements || []).length ? ST.data.statements.map(s => `<div class="panel"><h3>${esc(s.no)} · ${esc(s.from)} → ${esc(s.to)} <span class="pill" style="--pc:${s.status === 'paid' ? '#15803d' : '#2563eb'}">${s.status === 'paid' ? (L === 'ar' ? 'مدفوع' : 'Paid') : (L === 'ar' ? 'معتمد' : 'Approved')}</span></h3><div class="scroll"><table><tbody>${s.lines.map(l => `<tr><td>${l.type === 'monthly' ? (L === 'ar' ? 'رسوم شهرية ' : 'Monthly fee ') + esc(l.month) : (l.type === 'return' ? '↩ ' : '') + esc(l.order)}</td><td>${esc(l.date)}</td><td class="n">${money(l.goods)}</td><td class="n">${money(l.vat)}</td><td class="n">−${money(l.fee)}</td></tr>`).join('')}</tbody></table></div>
+        <table style="margin-top:8px"><tr><td>${t('goods')}</td><td class="n">${money(s.goods)}</td></tr><tr><td>${t('goodsVat')}</td><td class="n">${money(s.goodsVat)}</td></tr><tr><td>${t('fees')}</td><td class="n">−${money(s.fees)}</td></tr><tr><td>${t('feeVat')}</td><td class="n">−${money(s.feeVat)}</td></tr><tr><td><b>${s.net >= 0 ? t('youGet') : t('youOwe')}</b></td><td class="n"><b>${money(Math.abs(s.net))}</b></td></tr></table>${s.paidAt ? `<div class="hint">✓ ${new Date(s.paidAt).toLocaleDateString()} · ${esc(s.payRef)}</div>` : ''}</div>`).join('') : `<div class="panel">${t('noItems')}</div>`;
+    else if (tab === 'payout') { const p = me.payout, rq = me.payoutReq, m = (MK && MK.pay) || ['bank'], d = ST.pay || { method: m[0] };
+      body = `<div class="panel"><h3>${t('payNow')}</h3><p>${p ? esc((PAYW[p.method] || [p.method])[L === 'ar' ? 1 : 0]) + (p.iban ? ' · ' + esc(p.iban) : '') + (p.bank ? ' · ' + esc(p.bank) : '') : t('none')}</p>${rq && JSON.stringify(rq) !== JSON.stringify(p) ? `<div class="note w">${t('payReq')}: ${esc((PAYW[rq.method] || [rq.method])[L === 'ar' ? 1 : 0])}${rq.iban ? ' · ' + esc(rq.iban) : ''}</div>` : ''}
+        <form id="fPay"><div class="grid2">${field('method', `<select name="method">${m.map(k => `<option value="${k}"${d.method === k ? ' selected' : ''}>${esc((PAYW[k] || [k])[L === 'ar' ? 1 : 0])}</option>`).join('')}</select>`)}${inp('iban', d.iban, 'placeholder="AE07 0331 2345 6789 0123 456" autocomplete="off"')}${inp('bank', d.bank)}${inp('holder', d.holder)}</div><div class="btns"><button class="btn" type="submit">${t('reqPay')}</button></div></form></div>`; }
+    else if (tab === 'profile') body = `<div class="panel"><div class="grid2">${[['company', me.company], ['contact', me.contact], ['email', me.email], ['phone', me.phone], ['license', me.license + (me.licenseExp ? ' · ' + me.licenseExp : '')], ['trn', me.trn || '—'], ['emirate', me.emirate], ['ship', me.ship === 'warehouse' ? t('shipW') : t('shipD')]].map(([k, v]) => `<div><div class="hint">${t(k)}</div><b>${esc(v)}</b></div>`).join('')}</div><h3 style="margin-top:16px">${t('terms')}</h3><div class="terms">${esc((MK || {}).terms || '')}</div><div class="btns"><button class="btn g" type="button" id="out2">${t('signOut')}</button></div></div>`;
+    return head + tb + body;
+  }
+  function prodForm() { const p = ST.edit, cats = (MK && MK.cats) || [];
+    return `<div class="panel"><form id="fProd"><div class="grid2">${inp('name', p.name, 'required')}${inp('nameAr', p.nameAr, 'dir="rtl"')}${inp('sku', p.sku)}${field('category', `<select name="category" required><option value=""></option>${cats.map(c => `<option value="${esc(c.c)}"${p.category === c.c ? ' selected' : ''}>${esc(L === 'ar' && c.ar ? c.ar : c.en)}</option>`).join('')}</select>`)}${inp('brand', p.brand)}${inp('price', p.price || '', 'inputmode="decimal" required')}${inp('wasPrice', p.wasPrice || '', 'inputmode="decimal"')}${inp('leadDays', p.leadDays || 1, 'inputmode="numeric"')}${inp('minQty', p.minQty || '', 'inputmode="numeric"')}${inp('maxQty', p.maxQty || '', 'inputmode="numeric"')}${inp('uom', p.uom || 'pcs')}</div>
+      <label class="chk"><input type="checkbox" name="available"${p.available !== false ? ' checked' : ''}><span>${t('available')}</span></label>${field('descEn', `<textarea name="descEn">${esc(p.descEn || '')}</textarea>`)}${field('descAr', `<textarea name="descAr" dir="rtl">${esc(p.descAr || '')}</textarea>`)}
+      <div class="f"><b style="font-size:13px">${t('photos')}</b><div class="ims">${(p.keep || []).map(f => `<span><img src="${esc(img(f))}" alt=""><button type="button" data-unkeep="${esc(f)}" aria-label="Remove">✕</button></span>`).join('')}${(p.add || []).map((x, i) => `<span><img src="${x.url}" alt=""><button type="button" data-unadd="${i}" aria-label="Remove">✕</button></span>`).join('')}</div><input type="file" id="ph" accept="image/jpeg,image/png,image/webp" multiple aria-label="${esc(t('addPhotos'))}"></div>
+      <div class="btns"><button class="btn" type="submit">${t('saveSend')}</button><button class="btn g" type="button" data-act="cancelP">${t('back')}</button></div></form></div>`; }
+  /* a photo made smaller in the browser (max 1600 px, JPEG) before it is sent */
+  const shrink = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const url = c.toDataURL('image/jpeg', 0.85); res({ url, type: 'image/jpeg', data: url.split(',')[1] }); }; im.onerror = rej; im.src = r.result; }; r.onerror = rej; r.readAsDataURL(f); });
+  const formData = f => { const o = {}; new FormData(f).forEach((v, k) => { o[k] = v; }); f.querySelectorAll('input[type=checkbox]').forEach(c => { o[c.name] = c.checked; }); return o; };
+
+  /* ---------- events ---------- */
+  document.addEventListener('click', async e => {
+    const g = e.target.closest('[data-go]'); if (g) { ST.v = g.dataset.go; ST.bad = []; render(); return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) { e.preventDefault(); ST.tab = tb.dataset.tab; ST.edit = null; render(); await loadTab(); render(); return; }
+    if (e.target.id === 'lang') { L = L === 'ar' ? 'en' : 'ar'; LS.set('lang', L); boot(); return; }
+    if (e.target.id === 'out' || e.target.id === 'out2') { signOut(); return; }
+    const a = e.target.closest('[data-act]'); if (a) { const k = a.dataset.act;
+      if (k === 'newP') { ST.edit = { available: true, keep: [], add: [] }; render(); }
+      if (k === 'cancelP') { ST.edit = null; render(); }
+      if (k === 'terms') { const j = await api({ a: 'sel_terms', s: SES, ver: (MK || {}).tv }); if (j.ok) { await loadMe(); render(); } else toast(err(j)); }
+      return; }
+    const ed = e.target.closest('[data-edit]'); if (ed) { const p = (ST.data.products || []).find(x => String(x.id) === ed.dataset.edit); ST.edit = Object.assign({}, p, { keep: p.images.map(x => x.f), add: [] }); render(); return; }
+    const uk = e.target.closest('[data-unkeep]'); if (uk) { ST.edit.keep = ST.edit.keep.filter(f => f !== uk.dataset.unkeep); keepForm(); render(); return; }
+    const ua = e.target.closest('[data-unadd]'); if (ua) { ST.edit.add.splice(+ua.dataset.unadd, 1); keepForm(); render(); return; }
+    const so = e.target.closest('[data-so]'); if (so) { so.disabled = true; const trk = document.querySelector(`[data-trk="${so.dataset.so}"]`); const j = await api({ a: 'sel_order', s: SES, id: so.dataset.so, to: so.dataset.to, tracking: trk ? trk.value : '' });
+      if (j.ok) { toast(t('saved')); await loadTab(); render(); } else { so.disabled = false; toast(err(j)); } }
+  });
+  const keepForm = () => { const f = $('#fProd'); if (f) Object.assign(ST.edit, formData(f)); };
+  document.addEventListener('change', async e => { if (e.target.id === 'ph') { keepForm(); const files = [...e.target.files].slice(0, 6 - ST.edit.keep.length - ST.edit.add.length); for (const f of files) { try { ST.edit.add.push(await shrink(f)); } catch (x) {} } render(); } });
+  document.addEventListener('submit', async e => {
+    e.preventDefault(); const f = e.target, d = formData(f), btn = f.querySelector('button[type=submit]'); if (btn) { btn.disabled = true; btn.textContent = t('wait'); }
+    const done = () => { if (btn) btn.disabled = false; render(); };
+    try {
+      if (f.id === 'fReg') { ST.reg = d; const j = await api(Object.assign({ a: 'sel_signup', termsVer: ((SHOP || {}).mkt || {}).tv }, d)); if (j.ok) { ST.v = 'code'; ST.to = j.to; ST.purpose = 'signup'; ST.email = d.email; ST.bad = []; } else { ST.bad = j.fields || []; toast(err(j)); } return done(); }
+      if (f.id === 'fLogin') { ST.email = d.email; const j = await api({ a: 'sel_login', email: d.email }); if (j.ok) { ST.v = 'code'; ST.to = j.to; ST.purpose = 'login'; } else toast(err(j)); return done(); }
+      if (f.id === 'fCode') { const j = await api(Object.assign({ a: 'sel_verify', email: ST.email, code: d.code }, ST.purpose === 'signup' ? ST.reg : {})); if (j.ok && j.s) { SES = j.s; LS.set('sess', SES); ME = j.me; ST.reg = null; await loadMe(); } else toast(err(j)); return done(); }
+      if (f.id === 'fPay') { ST.pay = d; const j = await api(Object.assign({ a: 'sel_payout', s: SES }, d)); if (j.ok) { ME = j.me; toast(t('saved')); } else toast(err(j)); return done(); }
+      if (f.id === 'fProd') { Object.assign(ST.edit, d); const p = ST.edit; const j = await api({ a: 'sel_product', s: SES, id: p.id || '', name: p.name, nameAr: p.nameAr, sku: p.sku, category: p.category, brand: p.brand, price: p.price, wasPrice: p.wasPrice, available: !!p.available, leadDays: p.leadDays, minQty: p.minQty, maxQty: p.maxQty, uom: p.uom, descEn: p.descEn, descAr: p.descAr, keep: p.keep, photos: p.add.map(x => ({ type: x.type, data: x.data })) });
+        if (j.ok) { toast(j.status === 'approved' ? t('saved') : t('sentRev')); ST.edit = null; await loadTab(); } else { ST.bad = j.fields || []; toast(err(j)); } return done(); }
+    } catch (x) { toast(x.message); done(); }
+  });
+  boot();
+})();
+</script>
+</body>
+</html>

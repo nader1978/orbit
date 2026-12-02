@@ -16,6 +16,11 @@
                                     → account active (or waiting for approval in ORBIT) + a sign-in key
      POST {a:'acc_login', email} → code by e-mail · then acc_verify {email, code} → sign-in key
      POST {a:'acc_me'|'acc_save'|'acc_out', s} → profile + orders · save address · sign out on all devices
+   marketplace sellers (the shop's seller page; ORBIT approves sellers and their products):
+     POST {a:'sel_signup', company, contact, email, phone, license, licenseExp, trn, emirate, city, line, agree, termsVer} → e-mail code
+     POST {a:'sel_login', email} → e-mail code · {a:'sel_verify', email, code (+ sign-up details)} → seller key
+     POST {a:'sel_me'|'sel_products'|'sel_orders'|'sel_statements'|'sel_out', s} · {a:'sel_product', s, …, photos} · {a:'sel_order', s, id, to, tracking}
+     POST {a:'sel_payout', s, method, iban, bank, holder} (waits for approval in ORBIT) · {a:'sel_terms', s, ver}
    Same messages as the Power Automate flow, so ORBIT and the website work with either.
    Settings (Cloudflare → Worker → Settings → Variables and Secrets):
      TENANT_ID, CLIENT_ID, CLIENT_SECRET (secret), SITE_URL (https://<tenant>.sharepoint.com/sites/<site>)
@@ -31,7 +36,7 @@
      customer accounts (optional): SHOP_MAILBOX (the mailbox that sends the codes, e.g. shop@yourcompany.com — the app needs
        the Microsoft Graph application permission Mail.Send), SESSION_SECRET (secret, 32+ random characters)
    ============================================================ */
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 let TOKEN = null, SITE = null, LISTS = {};
 const HITS = new Map();   /* simple per-address limit inside one Worker instance */
 
@@ -95,6 +100,10 @@ export default {
         case 'acc_signup': case 'acc_login': case 'acc_verify': case 'acc_me': case 'acc_save': case 'acc_out': {
           if (!(await rl(env, ip + '|acc', 12))) return json({ error: 'Too many tries — wait a minute', code: 'wait' }, 429);
           try { return json(await account(env, a, b)); } catch (e) { if (e.code) return json(Object.assign({ error: e.message, code: e.code }, e.extra || {}), e.st || 400); throw e; }
+        }
+        case 'sel_signup': case 'sel_login': case 'sel_verify': case 'sel_me': case 'sel_products': case 'sel_product': case 'sel_orders': case 'sel_order': case 'sel_statements': case 'sel_payout': case 'sel_terms': case 'sel_out': {
+          if (!(await rl(env, ip + '|sel', a === 'sel_product' ? 10 : 30))) return json({ error: 'Too many tries — wait a minute', code: 'wait' }, 429);
+          try { return json(await seller(env, a, b)); } catch (e) { if (e.code) return json(Object.assign({ error: e.message, code: e.code }, e.extra || {}), e.st || 400); throw e; }
         }
         case 'paycheck': { if (!b.ref) return json({ paid: false, state: 'no reference' }); if (!noOk) return json({ error: 'bad order number' }, 400); return json(await cardCheck(env, String(b.ref).slice(0, 200), no)); }
         default: return json({ error: 'unknown message' }, 400);
@@ -247,16 +256,17 @@ async function account(env, a, b) {
   }
   fail('unknown', 'unknown');
 }
-async function sendCode(env, cfg, row, email, purpose, dataHash, fields, lang) {
+async function sendCode(env, cfg, row, email, purpose, dataHash, fields, lang, list) {
+  list = list || 'Shop_Accounts';
   const now = Date.now(), last = row && Date.parse(row.f.OtpSentAt), day = last && now - last < 864e5;
   if (last && now - last < 60000) fail('Please wait a minute before asking for another code', 'wait', 429, { wait: Math.ceil((60000 - (now - last)) / 1000) });
   const sends = day ? Number(row.f.OtpSends) || 0 : 0; if (sends >= 8) fail('Too many codes today — please try tomorrow or contact us', 'wait', 429);
   const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0'), exp = new Date(now + 600000).toISOString();
   const f = Object.assign({}, fields, { OtpPurpose: purpose, OtpExp: exp, OtpHash: await hmac(env, 'otp|' + email + '|' + code + '|' + exp), OtpTries: 0, OtpSentAt: new Date(now).toISOString(), OtpSends: sends + 1, DataHash: dataHash });
-  if (row) await updRow(env, 'Shop_Accounts', row.id, f); else await addRow(env, 'Shop_Accounts', Object.assign({ CreatedAt: new Date(now).toISOString(), SessVer: 0 }, f));
+  if (row) await updRow(env, list, row.id, f); else await addRow(env, list, Object.assign({ CreatedAt: new Date(now).toISOString(), SessVer: 0 }, f));
   const ar = lang === 'ar', shop = (ar && cfg.ar) || cfg.name || 'Shop', color = /^#[0-9a-f]{3,8}$/i.test(cfg.color || '') ? cfg.color : '#6d3fd9';
   const subj = ar ? `${code} رمز التحقق — ${shop}` : `${code} is your ${shop} code`;
-  const why = purpose === 'signup' ? (ar ? 'لإكمال إنشاء حسابك أدخل هذا الرمز:' : 'To finish creating your account, enter this code:') : (ar ? 'لتسجيل الدخول أدخل هذا الرمز:' : 'To sign in, enter this code:');
+  const why = list === 'Shop_Sellers' ? (purpose === 'signup' ? (ar ? 'لإكمال تسجيلك كبائع أدخل هذا الرمز:' : 'To finish registering as a seller, enter this code:') : (ar ? 'لتسجيل الدخول إلى صفحة البائع أدخل هذا الرمز:' : 'To sign in to your seller page, enter this code:')) : purpose === 'signup' ? (ar ? 'لإكمال إنشاء حسابك أدخل هذا الرمز:' : 'To finish creating your account, enter this code:') : (ar ? 'لتسجيل الدخول أدخل هذا الرمز:' : 'To sign in, enter this code:');
   const html = `<div dir="${ar ? 'rtl' : 'ltr'}" style="font-family:Segoe UI,Tahoma,Arial,sans-serif;max-width:480px;margin:auto;color:#1f2937"><div style="background:${color};color:#fff;padding:16px 20px;border-radius:12px 12px 0 0"><b style="font-size:17px">${esc(shop)}</b></div><div style="border:1px solid #e5e7eb;border-top:0;padding:22px;border-radius:0 0 12px 12px"><p>${why}</p><p style="font-size:32px;letter-spacing:8px;font-weight:800;margin:10px 0">${code}</p><p style="color:#6b7280;font-size:13px">${ar ? 'الرمز صالح لمدة 10 دقائق. لا تشاركه مع أي شخص. إذا لم تطلب هذا الرمز فتجاهل هذه الرسالة.' : 'The code works for 10 minutes. Never share it with anyone. If you did not ask for it, ignore this e-mail.'}</p></div></div>`;
   const r = await g(env, '/users/' + encodeURIComponent(env.SHOP_MAILBOX) + '/sendMail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { subject: subj, body: { contentType: 'HTML', content: html }, toRecipients: [{ emailAddress: { address: email } }] }, saveToSentItems: false }) });
   if (!r.ok) fail('The code could not be e-mailed (' + r.status + ') — check SHOP_MAILBOX and the Mail.Send permission', 'mail', 502);
@@ -268,6 +278,97 @@ async function session(env, s) {
   const x = JSON.parse(unb64u(p)); if (!x || !(x.x > Date.now()) || !/^\d+$/.test(String(x.i))) throw new Error('expired');
   const r = await getRow(env, 'Shop_Accounts', x.i); if (!r || r.f.Status !== 'active' || mailOf(r.f.Email) !== x.e || (Number(r.f.SessVer) || 0) !== x.v) throw new Error('not active');
   return r;
+}
+
+/* ---------- marketplace sellers ----------
+   Same e-mail code protocol as customer accounts (code stored as a keyed hash bound to the e-mail, its expiry and the details;
+   5 tries; 1 code a minute, 8 a day), in the list Shop_Sellers. A seller key is signed separately ("sel|"), lasts 30 days and stops
+   when ORBIT rejects the seller or "sign out everywhere" is used. A seller only ever sees and changes ITS OWN rows; customer contact
+   details are shown only for orders the seller ships directly, and only until they are delivered. */
+const SEL_OK = ['pending', 'approved', 'suspended'];
+const selDetails = b => ({ company: clean(b.company, 120), contact: clean(b.contact, 80), phone: phoneOf(b.phone), license: clean(b.license, 60).toUpperCase(), licenseExp: /^\d{4}-\d\d-\d\d$/.test(String(b.licenseExp || '')) ? b.licenseExp : '', trn: String(b.trn || '').replace(/\s/g, '').slice(0, 15),
+  emirate: String(b.emirate || '').toUpperCase().slice(0, 3), city: clean(b.city, 60), line: clean(b.line, 200), ship: b.ship === 'warehouse' ? 'warehouse' : 'direct' });
+const selHash = (env, email, d) => hmac(env, 'sdata|' + email + (d ? '|' + [d.company.toLowerCase(), d.contact.toLowerCase(), d.phone, d.license, d.licenseExp, d.trn, d.emirate, d.city.toLowerCase(), d.line.toLowerCase(), d.ship].join('|') : '|login'));
+const selPublic = (r, cfg) => { const f = r.f; let ad = {}, pay = null, req = null, plan = null; try { ad = JSON.parse(f.Address || '{}'); } catch (e) {} try { pay = JSON.parse(f.Payout || 'null'); } catch (e) {} try { req = JSON.parse(f.PayoutReq || 'null'); } catch (e) {} try { plan = JSON.parse(f.Plan || 'null'); } catch (e) {}
+  const m = p => p ? { method: p.method, bank: p.bank || '', holder: p.holder || '', iban: p.iban ? String(p.iban).slice(0, 4) + ' •••• ' + String(p.iban).slice(-4) : '' } : null, mk = (cfg && cfg.mkt) || {};
+  return { code: f.Code || '', company: f.Title || '', contact: f.Contact || '', email: f.Email || '', phone: f.Phone || '', license: f.TradeLicense || '', licenseExp: f.LicenseExpiry || '', trn: f.TRN || '', emirate: f.Emirate || '', city: f.City || '', line: ad.line || '', status: f.Status || '', why: f.Status === 'suspended' || f.Status === 'rejected' ? f.StatusWhy || '' : '',
+    ship: f.ShipMode || '', plan, payout: f.PayoutOk === '1' ? m(pay) : null, payoutReq: m(req), termsVer: f.TermsVer || '', termsNeed: !!mk.tv && String(f.TermsVer || '') !== String(mk.tv) }; };
+async function newSelSession(env, row) { const p = b64u(JSON.stringify({ i: row.id, e: row.f.Email, v: Number(row.f.SessVer) || 0, x: Date.now() + 30 * 864e5, k: 's' })); return p + '.' + await hmac(env, 'sel|' + p); }
+async function selSession(env, s) {
+  if (!accReady(env)) throw new Error('off'); const [p, sig] = String(s || '').split('.'); if (!p || !sig || !same(await hmac(env, 'sel|' + p), sig)) throw new Error('bad key');
+  const x = JSON.parse(unb64u(p)); if (!x || x.k !== 's' || !(x.x > Date.now()) || !/^\d+$/.test(String(x.i))) throw new Error('expired');
+  const r = await getRow(env, 'Shop_Sellers', x.i); if (!r || !SEL_OK.includes(r.f.Status) || mailOf(r.f.Email) !== x.e || (Number(r.f.SessVer) || 0) !== x.v) throw new Error('not active');
+  return r;
+}
+const SO_SELLER = { direct: { new: ['accepted', 'cancelled'], accepted: ['shipped', 'cancelled'], shipped: ['delivered'] }, warehouse: { new: ['accepted', 'cancelled'], accepted: ['shipped', 'cancelled'] } };
+const IBAN_OK = iban => { const s = String(iban || '').replace(/\s/g, '').toUpperCase(); if (!/^AE\d{21}$/.test(s)) return false; const t = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, c => String(c.charCodeAt(0) - 55)); let m = 0; for (const ch of t) m = (m * 10 + Number(ch)) % 97; return m === 1; };
+async function seller(env, a, b) {
+  if (!accReady(env)) fail('Seller sign-in is not set up on the gateway yet', 'off', 503);
+  const cfg = await shopCfg(env), mk = cfg.mkt || {}; if (!mk.on) fail('The marketplace is not open for sellers yet', 'off', 403);
+  const now = new Date().toISOString();
+  if (!['sel_signup', 'sel_login', 'sel_verify'].includes(a)) {
+    const ss = await selSession(env, b.s).catch(() => fail('Please sign in again', 'session', 401)), f = ss.f, code = f.Code || '', ok = f.Status === 'approved';
+    const need = () => { if (!ok) fail(f.Status === 'pending' ? 'Your seller account is waiting for approval' : 'Your seller account is suspended', f.Status, 403); if (mk.tv && String(f.TermsVer || '') !== String(mk.tv)) fail('Please accept the updated seller terms first', 'terms', 409); };
+    if (a === 'sel_out') { await updRow(env, 'Shop_Sellers', ss.id, { SessVer: (Number(f.SessVer) || 0) + 1 }); return { ok: true }; }
+    if (a === 'sel_me') return { ok: true, me: selPublic(ss, cfg), mkt: { terms: mk.terms || '', tv: mk.tv || '', pay: mk.pay || ['bank'], cats: (mk.cats || []).slice(0, 200) } };
+    if (a === 'sel_terms') { if (String(b.ver || '') !== String(mk.tv || '')) fail('These are not the current terms — reload the page', 'terms_old', 409); await updRow(env, 'Shop_Sellers', ss.id, { TermsVer: String(mk.tv), TermsAt: now }); return { ok: true }; }
+    if (a === 'sel_payout') { const m = String(b.method || ''), allowed = mk.pay || ['bank'], p = { method: m, bank: clean(b.bank, 80), holder: clean(b.holder, 120), iban: String(b.iban || '').replace(/\s/g, '').toUpperCase().slice(0, 34), at: now };
+      if (!allowed.includes(m)) fail('This payout method is not offered', 'bad_data'); if (m === 'bank' && (!IBAN_OK(p.iban) || p.bank.length < 2 || p.holder.length < 2)) fail('Enter a valid UAE IBAN, the bank and the account holder', 'bad_data'); if (m !== 'bank') p.iban = '';
+      await updRow(env, 'Shop_Sellers', ss.id, { PayoutReq: JSON.stringify(p) }); return { ok: true, me: selPublic(await getRow(env, 'Shop_Sellers', ss.id), cfg) }; }
+    if (!code) { if (a === 'sel_product' || a === 'sel_order') need(); return { ok: true, list: [] }; }   /* a seller gets its code when ORBIT approves it */
+    if (a === 'sel_products') { const rows = await findRows(env, 'Shop_SellerProducts', 'SellerCode', code, 300);
+      return { ok: true, list: rows.map(r => { let im = []; try { im = JSON.parse(r.f.Images || '[]'); } catch (e) {} return { id: r.id, name: r.f.Title || '', nameAr: r.f.NameAr || '', sku: r.f.Sku || '', category: r.f.Category || '', brand: r.f.Brand || '', price: Number(r.f.Price) || 0, wasPrice: Number(r.f.WasPrice) || 0, available: r.f.Available !== '0', leadDays: Number(r.f.LeadDays) || 0, minQty: Number(r.f.MinQty) || 0, maxQty: Number(r.f.MaxQty) || 0, uom: r.f.Uom || '', descEn: r.f.DescEn || '', descAr: r.f.DescAr || '', images: im, status: r.f.Status || 'pending', reason: r.f.Reason || '', code: r.f.ItemCode || '' }; }) }; }
+    if (a === 'sel_product') { need();
+      const d = { name: clean(b.name, 120), nameAr: clean(b.nameAr, 120), sku: clean(b.sku, 40), category: clean(b.category, 40), brand: clean(b.brand, 60), price: Math.round(Number(b.price) * 100) / 100, wasPrice: Math.round((Number(b.wasPrice) || 0) * 100) / 100, available: b.available === false ? '0' : '1',
+        leadDays: Math.max(0, Math.min(60, Math.round(Number(b.leadDays) || 0))), minQty: Math.max(0, Math.round(Number(b.minQty) || 0)), maxQty: Math.max(0, Math.round(Number(b.maxQty) || 0)), uom: clean(b.uom, 12) || 'pcs', descEn: String(b.descEn || '').slice(0, 4000).replace(/[<>]/g, ''), descAr: String(b.descAr || '').slice(0, 4000).replace(/[<>]/g, '') };
+      const bad = []; if (d.name.length < 3) bad.push('name'); if (!(d.price > 0 && d.price < 1e6)) bad.push('price'); if (d.wasPrice && d.wasPrice <= d.price) bad.push('wasPrice'); if (!d.category) bad.push('category'); if (bad.length) fail('Please check: ' + bad.join(', '), 'bad_data', 400, { fields: bad });
+      let old = null; if (b.id) { old = await getRow(env, 'Shop_SellerProducts', String(b.id).replace(/\D/g, '')); if (!old || old.f.SellerCode !== code) fail('Not your product', 'not_found', 404); }
+      let keep = []; try { keep = old ? JSON.parse(old.f.Images || '[]') : []; } catch (e) {} keep = keep.filter(x => (b.keep || []).includes(x.f));
+      const add = Array.isArray(b.photos) ? b.photos.slice(0, 6) : [];
+      if (keep.length + add.length < 1) fail('Add at least one photo', 'bad_data', 400, { fields: ['photos'] }); if (keep.length + add.length > 6) fail('At most 6 photos', 'bad_data');
+      for (const ph of add) { const type = String(ph.type || ''), data = String(ph.data || ''); if (!/^image\/(jpeg|png|webp)$/.test(type) || !data || data.length > 2.8e6) fail('Photos must be JPG, PNG or WebP up to 2 MB', 'bad_data');
+        const name = 's-' + code.toLowerCase() + '-' + rid(10) + (type === 'image/png' ? '.png' : type === 'image/webp' ? '.webp' : '.jpg'); await put(env, 'img/' + name, b64bytes(data), type); keep.push({ f: name }); }
+      const fields = { Title: d.name, NameAr: d.nameAr, Sku: d.sku, Category: d.category, Brand: d.brand, Price: d.price, WasPrice: d.wasPrice, Available: d.available, LeadDays: d.leadDays, MinQty: d.minQty, MaxQty: d.maxQty, Uom: d.uom, DescEn: d.descEn, DescAr: d.descAr, Images: JSON.stringify(keep), Status: 'pending', Reason: '', SubmittedAt: now };
+      /* availability alone (in stock / not now) goes live without a new review */
+      if (old && old.f.Status === 'approved' && ['Title', 'NameAr', 'Sku', 'Category', 'Brand', 'Price', 'WasPrice', 'LeadDays', 'MinQty', 'MaxQty', 'Uom', 'DescEn', 'DescAr'].every(k => String(old.f[k] == null ? '' : old.f[k]) === String(fields[k])) && JSON.stringify(keep) === (old.f.Images || '[]')) { await updRow(env, 'Shop_SellerProducts', old.id, { Available: d.available }); return { ok: true, id: old.id, status: 'approved' }; }
+      if (old) { await updRow(env, 'Shop_SellerProducts', old.id, Object.assign(fields, { Version: (Number(old.f.Version) || 1) + 1 })); return { ok: true, id: old.id, status: 'pending' }; }
+      const id = await addRow(env, 'Shop_SellerProducts', Object.assign(fields, { SellerCode: code, SellerId: String(ss.id), Version: 1 })); return { ok: true, id, status: 'pending' }; }
+    if (a === 'sel_orders') { const rows = await findRows(env, 'Shop_SellerOrders', 'SellerCode', code, 200);
+      return { ok: true, list: rows.map(r => { const g = r.f, open = g.ShipMode === 'direct' && ['new', 'accepted', 'shipped'].includes(g.Status); let ad = {}, ln = []; try { ad = JSON.parse(g.Address || '{}'); } catch (e) {} try { ln = JSON.parse(g.LinesJson || '[]'); } catch (e) {}
+        return { id: r.id, no: g.OrderNo || '', status: g.Status || 'new', ship: g.ShipMode || 'direct', tracking: g.Tracking || '', placedAt: g.PlacedAt || '', shippedAt: g.ShippedAt || '', deliveredAt: g.DeliveredAt || '', statement: g.StatementNo || '', net: Number(g.Net) || 0, vat: Number(g.Vat) || 0, gross: Number(g.Gross) || 0,
+          lines: ln.map(l => ({ code: l.code, description: l.description, qty: l.qty, uom: l.uom, gross: l.gross })), to: open ? { name: g.Customer || '', phone: g.Phone || '', emirate: g.Emirate || '', area: g.Area || '', line: ad.line || '', building: ad.building || '', landmark: ad.landmark || '' } : { emirate: g.Emirate || '', area: g.Area || '' } }; }).sort((x, y) => String(y.placedAt).localeCompare(String(x.placedAt))) }; }
+    if (a === 'sel_order') { need(); const r = await getRow(env, 'Shop_SellerOrders', String(b.id || '').replace(/\D/g, '')); if (!r || r.f.SellerCode !== code) fail('Not your order', 'not_found', 404);
+      const to = String(b.to || ''), from = r.f.Status || 'new', mode = r.f.ShipMode === 'warehouse' ? 'warehouse' : 'direct'; if (!((SO_SELLER[mode][from] || []).includes(to))) fail('This step is not possible now', 'bad_step', 409);
+      let tl = []; try { tl = JSON.parse(r.f.Timeline || '[]'); } catch (e) {} tl.push({ at: now, s: to, t: 'Seller: ' + to + (b.tracking ? ' · ' + clean(b.tracking, 80) : '') + (b.note ? ' · ' + clean(b.note, 160) : '') });
+      const upd = { Status: to, Timeline: JSON.stringify(tl.slice(-40)) }; if (to === 'accepted') upd.AcceptedAt = now; if (to === 'shipped') { upd.ShippedAt = now; upd.Tracking = clean(b.tracking, 80); } if (to === 'delivered') upd.DeliveredAt = now;
+      await updRow(env, 'Shop_SellerOrders', r.id, upd); await inbox(env, { Title: r.f.OrderNo, Kind: 'seller', Ref: r.f.OrderNo, Payload: JSON.stringify({ a: 'seller', id: r.id, no: r.f.OrderNo, seller: code, to, at: now }) }); return { ok: true, status: to }; }
+    if (a === 'sel_statements') { const rows = await findRows(env, 'Shop_SellerStatements', 'SellerCode', code, 120);
+      return { ok: true, list: rows.filter(r => ['approved', 'paid'].includes(r.f.Status)).map(r => { let ln = []; try { ln = JSON.parse(r.f.LinesJson || '[]'); } catch (e) {} return { no: r.f.StatementNo || '', from: r.f.PeriodFrom || '', to: r.f.PeriodTo || '', status: r.f.Status, goods: Number(r.f.Goods) || 0, goodsVat: Number(r.f.GoodsVat) || 0, fees: Number(r.f.Fees) || 0, feeVat: Number(r.f.FeeVat) || 0, net: Number(r.f.NetPay) || 0, paidAt: r.f.PaidAt || '', payRef: r.f.PayRef || '', lines: ln }; }).sort((x, y) => String(y.to).localeCompare(String(x.to))) }; }
+    fail('unknown', 'unknown');
+  }
+  const email = mailOf(b.email); if (!mailOk(email)) fail('Enter a valid e-mail address', 'bad_email');
+  const row = (await findRows(env, 'Shop_Sellers', 'Email', email, 5))[0] || null, st = row ? row.f.Status : '';
+  if (a === 'sel_signup') { const d = selDetails(b), bad = [];
+    if (d.company.length < 2) bad.push('company'); if (d.contact.length < 2) bad.push('contact'); if (!mobileOk(d.phone)) bad.push('phone'); if (d.license.length < 3) bad.push('license'); if (d.licenseExp && d.licenseExp <= now.slice(0, 10)) bad.push('licenseExp');
+    if (d.trn && !/^100\d{12}$/.test(d.trn)) bad.push('trn'); if (!EMIR.includes(d.emirate)) bad.push('emirate'); if (!b.agree || String(b.termsVer || '') !== String(mk.tv || '')) bad.push('agree');
+    if (bad.length) fail('Please check: ' + bad.join(', '), 'bad_data', 400, { fields: bad });
+    if (st === 'rejected') fail('This seller registration was not accepted — please contact us', 'blocked', 403); if (st && st !== 'otp') fail('This e-mail is already registered — sign in instead', 'exists', 409);
+    await sendCode(env, cfg, row, email, 'signup', await selHash(env, email, d), { Title: d.company, Email: email, Phone: d.phone, Contact: d.contact, TradeLicense: d.license, LicenseExpiry: d.licenseExp, TRN: d.trn, Emirate: d.emirate, City: d.city, Address: JSON.stringify({ line: d.line }), ShipMode: d.ship, Lang: b.lang === 'ar' ? 'ar' : 'en', Status: 'otp' }, b.lang, 'Shop_Sellers');
+    return { ok: true, sent: true, to: mask(email), ttl: 600 }; }
+  if (a === 'sel_login') { if (!row || st === 'otp') fail('There is no seller registration with this e-mail', 'no_account', 404); if (!SEL_OK.includes(st)) fail('This seller account is closed — please contact us', 'blocked', 403);
+    await sendCode(env, cfg, row, email, 'login', await selHash(env, email, null), {}, b.lang || row.f.Lang, 'Shop_Sellers'); return { ok: true, sent: true, to: mask(email), ttl: 600 }; }
+  if (a === 'sel_verify') {
+    if (!row || !row.f.OtpHash) fail('Please ask for a new code', 'expired'); if (!(Date.parse(row.f.OtpExp) > Date.now())) fail('The code has expired — ask for a new one', 'expired');
+    const tries = Number(row.f.OtpTries) || 0; if (tries >= 5) fail('Too many wrong codes — ask for a new one', 'locked', 429);
+    const signup = row.f.OtpPurpose === 'signup', d = signup ? selDetails(b) : null; if (!same(await selHash(env, email, d), row.f.DataHash)) fail('Your details changed after the code was sent — ask for a new code', 'changed', 409);
+    const code = String(b.code || '').replace(/\D/g, '').slice(0, 6); await updRow(env, 'Shop_Sellers', row.id, { OtpTries: tries + 1 });
+    if (code.length !== 6 || !same(await hmac(env, 'otp|' + email + '|' + code + '|' + row.f.OtpExp), row.f.OtpHash)) fail('The code is not right', 'bad_code', 400, { left: Math.max(0, 4 - tries) });
+    if (signup) { await updRow(env, 'Shop_Sellers', row.id, { Status: 'pending', VerifiedAt: now, LastLogin: now, OtpHash: '', OtpTries: 0, TermsVer: String(mk.tv || ''), TermsAt: now });
+      await inbox(env, { Title: email, Kind: 'seller', Ref: email, Payload: JSON.stringify({ a: 'seller_signup', id: row.id, email, company: d.company, at: now }) }); }
+    else { if (!SEL_OK.includes(st)) fail('This seller account is closed', 'blocked', 403); await updRow(env, 'Shop_Sellers', row.id, { LastLogin: now, OtpHash: '', OtpTries: 0 }); }
+    const fresh = await getRow(env, 'Shop_Sellers', row.id); return { ok: true, status: fresh.f.Status, s: await newSelSession(env, fresh), me: selPublic(fresh, cfg) };
+  }
+  fail('unknown', 'unknown');
 }
 
 /* ---------- card payments (keys only here, never on the website) ---------- */

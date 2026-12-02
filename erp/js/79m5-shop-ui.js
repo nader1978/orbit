@@ -74,7 +74,7 @@
     const w = want || {}, o = {}, j = [], add = (k, p) => j.push(p.then(x => { o[k] = x; }));
     const ss = await shopSet(force); o.set = ss.s; o.missing = !!ss.missing; if (o.missing) return o;
     add('orders', L('Shop_Orders', P.ordFromRow, force).catch(() => [])); add('inbox', L('Shop_Inbox', P.inboxFromRow, force).catch(() => []));
-    if (w.cat) { add('prods', L('Shop_Products', P.prodFromRow, force).catch(() => [])); add('cats', L('Shop_Categories', P.catFromRow, force).catch(() => [])); add('cpns', L('Shop_Coupons', P.cpnFromRow, force).catch(() => [])); }
+    if (w.cat) { if (window.MKT) add('sellers', L('Shop_Sellers', MKT.sellerFromRow, force).catch(() => null)); add('prods', L('Shop_Products', P.prodFromRow, force).catch(() => [])); add('cats', L('Shop_Categories', P.catFromRow, force).catch(() => [])); add('cpns', L('Shop_Coupons', P.cpnFromRow, force).catch(() => [])); }
     if (w.stock && window.INVSTORE) { add('items', INVSTORE.items(force).catch(() => [])); add('moves', INVSTORE.moves(force).catch(() => [])); add('whs', INVSTORE.whs(force).catch(() => [])); add('sos', S.list('Sal_Orders', force).then(r => r.map(Q.soFromRow)).catch(() => [])); }
     if (w.fin) add('fin', FU.bundle(force, {}).catch(() => null));
     if (w.cat || w.pur) add('sups', get('Fin_Suppliers', null, force).then(r => r.map(x => ({ id: String(x.id), name: x.title || '', trn: x.trn || '', email: x.email || '' }))).catch(() => []));
@@ -227,14 +227,17 @@
     if (PUB.busy) return; PUB.busy = true;
     try { const b = await bundle(true, { cat: 1, stock: 1 }); if (b.missing) throw new Error('The shop is not set up'); const set = b.set;
       if (!set.row) { if (why === 'button') throw new Error('Save the shop settings first (Settings → 💾 Save settings)'); return; }   /* nothing to publish before the first save */
-      const ver = new Date().toISOString(), cat = await P.buildCatalog({ set, items: b.items, products: b.prods, cats: b.cats, free: b.free, coupons: b.cpns, ver });
+      const ver = new Date().toISOString(), cat = await P.buildCatalog({ set, items: b.items, products: b.prods, cats: b.cats, free: b.free, coupons: b.cpns, ver, sellers: b.sellers, mkt: mktPublic(set, b) });
       await putFile('catalog.json', JSON.stringify(cat)); ghCatalog(cat); if (why === 'button' && ghOn()) await ghFlush('publish');
       const hist = P.keepPrices(set.priceHistory, ver, cat.items, 8);
       await A().upd('Shop_Settings', set.row.id, { LastPublish: ver, PriceHistory: JSON.stringify(hist) }); K.drop('Shop_Settings');
       PUB.at = Date.now(); PUB.err = ''; PUB.count = cat.items.length; if (why === 'button') toast('🌐 Published · ' + cat.items.length + ' products on the website', 'success');
       return cat; } catch (e) { PUB.err = e.message; if (why === 'button') toast(e.message, 'error'); else console.warn('[shop] publish', e.message); } finally { PUB.busy = false; }
   }
-  async function currentCatalog(set, b) { const cat = await P.buildCatalog({ set, items: b.items, products: b.prods, cats: b.cats, free: b.free, coupons: b.cpns, ver: set.lastPublish || 'now' }); return cat; }
+  async function currentCatalog(set, b) { const cat = await P.buildCatalog({ set, items: b.items, products: b.prods, cats: b.cats, free: b.free, coupons: b.cpns, ver: set.lastPublish || 'now', sellers: b.sellers }); return cat; }
+  /* what the seller page needs to know (published with the catalogue; the gateway reads it) */
+  function mktPublic(set, b) { if (!window.MKT) return null; const m = MKT.settings(set.market); if (!m.on) return { on: false };
+    return { on: true, tv: m.termsVer, terms: String(m.terms || '').slice(0, 20000), pay: m.payouts, ship: m.ship, cats: (b.cats || []).filter(c => c.active).map(c => ({ c: c.code, en: c.name, ar: c.nameAr || '' })) }; }
 
   /* ---------- the inbox: what the website sent ---------- */
   let RUN = { busy: false, at: 0, msg: '', n: 0 };
@@ -256,6 +259,7 @@
           else if (kind === 'cancel') await takeCancel(m, set, await need());
           else if (kind === 'paid') await takePaid(m, set, await need());
           else if (kind === 'account') await takeAccount(m, set);
+          else if (kind === 'seller') { /* seller page activity: applied by the marketplace sync below */ }
           else err = 'Unknown message: ' + kind;
         } catch (e) { err = e.message || String(e); }
         await A().upd('Shop_Inbox', row.id, { Processed: err && !/already taken/i.test(err) ? '0' : '1', Error: err.slice(0, 250), ProcessedAt: iso() }); done++;
@@ -263,6 +267,7 @@
       }
       if (done) K.drop('Shop_Inbox', 'Shop_Orders');
       const bb = await bundle(true, {}); await housekeeping(bb.orders, set);
+      if (window.MKT_UI) { try { const n = await MKT_UI.sync(set); if (n) done += 0; } catch (e) { console.warn('[marketplace]', e.message); } }
       RUN.n = done; RUN.at = Date.now(); RUN.msg = done ? done + ' new message(s) from the website' : '';
       if (done) { await publish('orders'); PAGES.forEach(p => { if (cur() === p) refresh(p); }); toast('🛒 ' + RUN.msg, 'success'); }
       else if (manual) toast('No new orders from the website', 'info');
@@ -281,7 +286,7 @@
     const cu = m.acct && m.acct.cust ? { id: String(m.acct.cust), name: o.customer } : await customerFor(m); o.customerId = cu.id;
     if (m.acct && !m.acct.cust) { try { await A().upd('Shop_Accounts', Number(m.acct.id), { CustomerId: cu.id }); K.drop('Shop_Accounts'); } catch (e) {} }
     /* the sales order (holds the stock for this order) */
-    const ss = await salSet(true), no = await S.next('so', ss.so), lines = ch.quote.lines.map(l => ({ code: l.code, description: l.description, descAr: l.descAr, qty: l.qty, uom: l.uom || '', price: l.price, disc: 0, vat: l.vat, stock: set.fulfil === 'order' ? false : !!l.stock, delivered: 0, invoiced: 0, amount: l.amount }));
+    const ss = await salSet(true), no = await S.next('so', ss.so), lines = ch.quote.lines.map(l => ({ code: l.code, description: l.description, descAr: l.descAr, qty: l.qty, uom: l.uom || '', price: l.price, disc: 0, vat: l.vat, stock: set.fulfil === 'order' || l.seller ? false : !!l.stock, delivered: 0, invoiced: 0, amount: l.amount }));
     const so = await S.add('Sal_Orders', { Title: no, SoNo: no, CustomerId: cu.id, CustomerName: o.customer, SoDate: today(), DeliveryDate: o.deliveryDate || '', Wh: set.wh || ss.wh, Salesperson: set.salesperson || '', CustRef: 'Web ' + o.no, QtNo: '', Net: o.net, Vat: o.vat, Total: o.total, MaxDisc: 0, LinesJson: JSON.stringify(lines), Status: 'approved', Invoices: '[]', Checks: JSON.stringify({ web: o.no, stock: { ok: !ch.short.length, rows: ch.short.map(s => ({ code: s.code, short: r3(s.need - s.free) })) } }), History: JSON.stringify([{ at: iso(), by: me(), text: 'From the online shop · ' + o.no }]) });
     S.drop('Sal_Orders'); o.soId = String(so.id); o.soNo = no;
     if (ch.coupon) { try { await A().upd('Shop_Coupons', ch.coupon.id, { Used: ch.coupon.used + 1 }); K.drop('Shop_Coupons'); } catch (e) {} }

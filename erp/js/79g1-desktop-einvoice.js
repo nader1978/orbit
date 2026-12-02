@@ -61,6 +61,7 @@
     'sal-mkt': ['x_salmkt', 'Campaigns & Segments', 'Campaign cost and results, customer groups', 'Sales & Marketing'],
     'sal-mail': ['x_salmail', 'Bulk Email', 'Marketing e-mails to lists from Excel, AI layout, attachments', 'Sales & Marketing'],
     'shop': ['x_shop', 'Online Shop', 'Website orders, products for the web, prices, coupons, publish', 'Online Shop'],
+    'shop-mkt': ['x_shopmkt', 'Marketplace', 'Other sellers on your shop — approvals, seller orders, fees, statements and payouts', 'Online Shop'],
     'shop-del': ['x_shopdel', 'Web Deliveries', 'Assign drivers, on the way, delivered, COD, live location', 'Online Shop'],
     'shop-wh': ['x_shopwh', 'Online Orders · Warehouse', 'Pick, pack and release web orders to distribution', 'Warehouse'],
     'shop-src': ['x_shopsrc', 'Order sourcing', 'Buy to order — web orders → purchase orders to suppliers → delivery', 'Distributions'],

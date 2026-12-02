@@ -27,10 +27,10 @@ const NAV_CEN_KEY = LS_BASE + '_navcentral', navCentral = () => { const c = navJ
 /* ERP default menu: departments (folders) with subgroups; used when nobody has saved a layout.
    Each subgroup says which kinds of business need it ('*' = all). The business type (Settings → Business type) hides what is not needed.
    NFPC's own operation pages sit together in one "NFPC Operations" folder, shown only for the NFPC business type. */
-const NAV_BIZ = [['all', 'All modules (incl. NFPC Operations)', '🧩'], ['mfg', 'Manufacturing', '🏭'], ['con', 'Construction / contracting', '🏗'], ['trd', 'Trading / distribution', '📦'], ['eshop', 'Online shop — buy to order (no stock)', '🛍'], ['svc', 'Services', '🧑‍💼'], ['food', 'Food & restaurant', '🍽'], ['vend', 'Vending', '🥤'], ['print', 'Printing & typing centre', '🖨'], ['nfpc', 'NFPC (all modules + NFPC Operations)', '🥛'], ['allx', 'All modules except NFPC Operations', '🧩']];
+const NAV_BIZ = [['all', 'All modules', '🧩'], ['mfg', 'Manufacturing', '🏭'], ['con', 'Construction / contracting', '🏗'], ['trd', 'Trading / distribution', '📦'], ['eshop', 'Online shop — buy to order (no stock)', '🛍'], ['svc', 'Services', '🧑‍💼'], ['food', 'Food & restaurant', '🍽'], ['vend', 'Vending', '🥤'], ['print', 'Printing & typing centre', '🖨']];
 const NAV_DEPTS = (() => { const S = (name, items, biz) => ({ name, items, biz: biz || '*' }), G = (name, subs, items) => ({ name, items: items || [], subs: subs || [], collapsed: true });
   const STOCK = 'mfg con trd food vend print nfpc', MAKE = 'mfg food print nfpc', VEH = 'mfg con trd food vend nfpc';
-  return { v: 1, dept: 1, nfpc: 1, groups: [
+  return { v: 1, dept: 1, nfpc: 1, erp: 1, groups: [
     G('🔗 Integration', [S('Data', ['uploader', 'exporter', 'emailer', 'editor']), S('Automation', ['scheduler', 'scheduler-upload']), S('List Analytics', ['listan']), S('Sources & destinations', ['uploaddest']), S('API', ['api'])]),
     G('🛒 RM & PM', [S('Procurement', ['pur-home', 'pur-req', 'pur-rfq', 'pur-po', 'pur-set'])]),
     G('🏭 Production', [S('Manufacturing', ['mfg-bom', 'mfg-mo'], MAKE), S('Workshop', ['eqw'], 'mfg con vend nfpc')]),
@@ -60,15 +60,22 @@ function navNfpcOne(l, force) {
   out.nfpc = 1; return out;
 }
 const NAV_BIZ_KEY = LS_BASE + '_biztype', NAV_BIZ_DEFAULT = (typeof window !== 'undefined' && window.ORBIT_BIZ_DEFAULT) || 'all';
-const navBiz = () => { const c = navCentral(); return (c && c.biz) || localStorage.getItem(NAV_BIZ_KEY) || NAV_BIZ_DEFAULT; };
-/* views hidden for a business type: every view of a department subgroup whose list does not include it (views not in the department menu are never hidden) */
-function navHiddenFor(biz) { const out = new Set(); if (biz === 'nfpc' || biz === 'all') return out; NAV_DEPTS.groups.forEach(g => (g.subs || []).forEach(sg => { const ok = sg.biz === '*' ? true : biz === 'allx' ? sg.biz !== 'nfpc' : sg.biz.split(' ').includes(biz); if (!ok) sg.items.forEach(v => out.add(v)); })); return out; }
-/* layouts saved before the department menu (no "dept" mark) are ignored, so the department folders show even when an older layout was saved here or on SharePoint */
-const navOk = l => l && l.dept ? l : null;
+const navBizRaw = () => { const c = navCentral(); return (c && c.biz) || localStorage.getItem(NAV_BIZ_KEY) || ''; };
+/* the business type no longer carries NFPC: the old "nfpc" / "allx" choices are "All modules" now (NFPC is its own switch below) */
+const navBiz = () => { const b = navBizRaw() || NAV_BIZ_DEFAULT; return b === 'nfpc' || b === 'allx' ? 'all' : b; };
+/* NFPC Operations: its own on/off switch, independent of the business type (an administrator's choice is saved for everyone).
+   Not set yet: on only where the old business type included NFPC ("all" / "nfpc" chosen before), so nobody loses pages; new systems start without it. */
+const NAV_NFPC_KEY = LS_BASE + '_nfpc_on';
+function navNfpcOn() { const c = navCentral(); if (c && typeof c.nfpcOn === 'boolean') return c.nfpcOn; const l = localStorage.getItem(NAV_NFPC_KEY); if (l === '1') return true; if (l === '0') return false; const raw = navBizRaw(); return raw === 'nfpc' || raw === 'all'; }
+/* views hidden: NFPC blocks when the NFPC switch is off; other blocks whose business list does not include the business type (views not in the department menu are never hidden) */
+function navHiddenFor(biz, nfpc) { const out = new Set(), nf = nfpc == null ? navNfpcOn() : !!nfpc; biz = biz === 'nfpc' || biz === 'allx' ? 'all' : biz;
+  NAV_DEPTS.groups.forEach(g => (g.subs || []).forEach(sg => { const ok = sg.biz === 'nfpc' ? nf : sg.biz === '*' || biz === 'all' || sg.biz.split(' ').includes(biz); if (!ok) sg.items.forEach(v => out.add(v)); })); return out; }
+/* only layouts saved with the ERP department menu (mark "erp", build 540+) are used: the older NFPC-style layouts (Operation Director, Warehouse WMS…) are retired */
+const navOk = l => l && l.dept && l.erp ? l : null;
 const navLayout = () => { const c = navOk(navCentral()), lay = navReconcile(navNfpcOne((c && c.force ? c : null) || navOk(navJ(navUserKey())) || c || navOk(navJ(NAV_DEF_KEY)) || NAV_DEPTS)), hid = navHiddenFor(navBiz());
   if (hid.size) lay.groups.forEach(g => { g.items = g.items.filter(v => !hid.has(v)); (g.subs || []).forEach(sg => { sg.items = sg.items.filter(v => !hid.has(v)); }); });
   return lay; };
-function navSetBiz(biz) { try { localStorage.setItem(NAV_BIZ_KEY, biz); } catch (e) {} const c = navCentral(); if (c) navW(NAV_CEN_KEY, Object.assign({}, c, { biz })); navSet.draft = null; navApply(true); try { navSetRender(); } catch (e) {} }
+function navSetBiz(biz, nfpc) { try { localStorage.setItem(NAV_BIZ_KEY, biz); if (nfpc != null) localStorage.setItem(NAV_NFPC_KEY, nfpc ? '1' : '0'); } catch (e) {} const c = navCentral(); if (c) navW(NAV_CEN_KEY, Object.assign({}, c, { biz }, nfpc == null ? {} : { nfpcOn: !!nfpc })); navSet.draft = null; navApply(true); try { navSetRender(); } catch (e) {} }
 function navApply(force) {
   const nav = document.querySelector('.sidebar-nav'); if (!nav) return; navCapture(); const lay = navLayout(), col = navJ(NAV_COL_KEY) || {}, sig = navUserKey() + JSON.stringify(lay); if (!force && sig === navSig) return; navSig = sig;
   const tools = nav.querySelector('.nav-tools') || (() => { const d = document.createElement('div'); d.className = 'nav-tools'; d.innerHTML = '<button type="button" data-n="collapse" title="Collapse all groups">▸ Collapse all</button><button type="button" data-n="expand" title="Expand all groups">▾ Expand all</button>'; return d; })();
@@ -133,7 +140,7 @@ function navSetInit() {
   q('#navSetAuto').addEventListener('click', () => { let n = 0; navSet.draft.groups.forEach(g => { g.subs = g.subs || []; const all = [...g.items]; if (all.length < 2) return; const by = new Map(); all.forEach(v => { const k = SUBH[v]; if (k) { if (!by.has(k)) by.set(k, []); by.get(k).push(v); } }); if (by.size < 1) return; by.forEach((items, k) => { if (items.length < 1) return; let sg = g.subs.find(x => x.name === k); if (!sg) { sg = { id: 's' + Date.now() + n, name: k, items: [], collapsed: false }; g.subs.push(sg); n++; } items.forEach(v => { g.items.splice(g.items.indexOf(v), 1); sg.items.push(v); }); }); }); navSetRender(); st('✨ ' + n + ' subgroups suggested — adjust them if you like, then press “Save for me”.'); });
   const nb = q('#navSetNfpc'); if (nb) nb.addEventListener('click', () => { navSet.draft = navReconcile(navNfpcOne(navSet.draft, true)); navSetRender(); st('🥛 All NFPC pages are now in one group — press Save to keep it.'); });
   q('#navSetAdd').addEventListener('click', () => { navSet.draft.groups.push({ id: 'g' + Date.now(), name: 'New group', items: [], subs: [], collapsed: false }); navSetRender(); });
-  const clean = () => { const d = Object.assign(JSON.parse(JSON.stringify(navSet.draft)), { dept: 1, nfpc: 1 }); d.groups.forEach(g => { g.name = (g.name || '').trim() || 'Group'; (g.subs || []).forEach(x => { x.name = (x.name || '').trim() || 'Subgroup'; }); }); return d; };
+  const clean = () => { const d = Object.assign(JSON.parse(JSON.stringify(navSet.draft)), { dept: 1, nfpc: 1, erp: 1 }); d.groups.forEach(g => { g.name = (g.name || '').trim() || 'Group'; (g.subs || []).forEach(x => { x.name = (x.name || '').trim() || 'Subgroup'; }); }); return d; };
   q('#navSetSave').addEventListener('click', () => { navW(navUserKey(), clean()); const c = {}; navW(NAV_COL_KEY, c); navApply(true); st('✅ Saved for your account.'); addActivity('settings', 'Side-panel layout saved'); });
   q('#navSetDefault').addEventListener('click', () => { if (!isAdmin()) { st('Only an administrator can set the default.'); return; } const lay = clean(); navW(NAV_DEF_KEY, lay); st('Saved here — publishing to SharePoint…'); navCentralSave(lay, !!(q('#navSetForce') || {}).checked).then(() => { st('✅ Saved for ALL users (SharePoint list ' + TP_LIST + ', item ' + NAV_ITEM + ')' + ((q('#navSetForce') || {}).checked ? ' — it also replaces personal layouts.' : '; users with their own layout keep it.')); navApply(true); }).catch(er => st('⚠ Saved in this browser only — ' + er.message)); addActivity('settings', 'Default side-panel layout saved'); });
   q('#navSetPull').addEventListener('click', async () => { st('Loading…'); const ok = await navPull(false); navSet.draft = null; navSetRender(); st(ok ? '✔ Central layout loaded.' : 'No central layout loaded.'); });
@@ -260,12 +267,18 @@ try{ const rz = () => setTimeout(() => window.dispatchEvent(new Event('resize'))
 /* ---------- Settings → Business type ---------- */
 (function navBizInit() {
   const go = () => { const sel = document.querySelector('#navBizSel'), btn = document.querySelector('#navBizApply'); if (!sel || sel.dataset.init) return; sel.dataset.init = '1';
-    const info = () => { const b = sel.value, hid = navHiddenFor(b), shown = NAV_DEPTS.groups.map(g => { const subs = (g.subs || []).filter(sg => sg.items.some(v => !hid.has(v))).map(sg => sg.name); return subs.length || g.items.length ? g.name + (subs.length ? ' (' + subs.join(', ') + ')' : '') : ''; }).filter(Boolean);
+    let chk = document.querySelector('#navNfpcOn'); if (!chk) { const row = document.createElement('label'); row.className = 'nav-nfpc-row'; row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:12px 14px;border:1px solid var(--gray-200,#e5e7eb);border-radius:12px;cursor:pointer';
+      row.innerHTML = '<input type="checkbox" id="navNfpcOn" style="width:18px;height:18px;margin-top:2px"><span><b>🥛 NFPC Operations</b><br><span class="text-sm" style="color:var(--gray-600)">Shows the NFPC pages (warehouse operations, planning, F&amp;D, racks, forklifts, attendance, NFPC reports…) as their own group in the side panel. Independent of the business type — leave it off for other companies.</span></span>';
+      sel.closest('.form-row').insertAdjacentElement('afterend', row); chk = row.querySelector('input'); }
+    chk.checked = navNfpcOn();
+    const info = () => { const b = sel.value, hid = navHiddenFor(b, chk.checked), shown = NAV_DEPTS.groups.map(g => { const subs = (g.subs || []).filter(sg => sg.items.some(v => !hid.has(v))).map(sg => sg.name); return subs.length || g.items.length ? g.name + (subs.length ? ' (' + subs.join(', ') + ')' : '') : ''; }).filter(Boolean);
       document.querySelector('#navBizInfo').textContent = 'Shows: ' + shown.join(' · '); };
-    sel.innerHTML = NAV_BIZ.map(([k, t, ic]) => `<option value="${k}">${ic} ${t}</option>`).join(''); sel.value = navBiz(); info(); sel.addEventListener('change', info);
-    btn.addEventListener('click', () => { const b = sel.value, st = t => { document.querySelector('#navBizStatus').textContent = t; }; navSetBiz(b); st('✅ Applied');
+    sel.innerHTML = NAV_BIZ.map(([k, t, ic]) => `<option value="${k}">${ic} ${t}</option>`).join(''); sel.value = navBiz(); info(); sel.addEventListener('change', info); chk.addEventListener('change', info);
+    /* show the current choice each time Settings opens (it can change from SharePoint or another tab) */
+    document.addEventListener('click', e => { if (e.target.closest && e.target.closest('.nav-item[data-view="settings"]')) setTimeout(() => { sel.value = navBiz(); chk.checked = navNfpcOn(); info(); }, 60); });
+    btn.addEventListener('click', () => { const b = sel.value, nf = chk.checked, st = t => { document.querySelector('#navBizStatus').textContent = t; }; navSetBiz(b, nf); st('✅ Applied');
       const admin = (() => { try { return isAdmin(); } catch (e) { return false; } })();
-      if (admin && typeof navCentralSave === 'function') { const c = navCentral(); navCentralSave(Object.assign({}, c || NAV_DEPTS, { biz: b }), !!(c && c.force)).then(() => st('✅ Applied for everyone')).catch(er => st('✅ Applied here · ⚠ not saved for everyone: ' + er.message)); }
-      try { addActivity('settings', 'Business type: ' + b); } catch (e) {} }); };
+      if (admin && typeof navCentralSave === 'function') { const c = navOk(navCentral()); navCentralSave(Object.assign({}, c || NAV_DEPTS, { biz: b, nfpcOn: nf }), !!(c && c.force)).then(() => st('✅ Applied for everyone')).catch(er => st('✅ Applied here · ⚠ not saved for everyone: ' + er.message)); }
+      try { addActivity('settings', 'Business type: ' + b + ' · NFPC ' + (nf ? 'on' : 'off')); } catch (e) {} }); };
   go(); document.addEventListener('DOMContentLoaded', go);
 })();

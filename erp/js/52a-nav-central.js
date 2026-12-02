@@ -1,7 +1,7 @@
 /* ---------- Side panel layout published for ALL users (SharePoint App_Config_tbl, item SidePanelLayout) ---------- */
 const NAV_ITEM = 'SidePanelLayout';
 async function navCentralSave(lay, force) {
-  const cfg = Object.assign({}, lay, { v: 1, dept: 1, force: !!force, by: getCurrentUserValue(), at: new Date().toISOString() }); navW(NAV_CEN_KEY, cfg);
+  const cfg = Object.assign({}, lay, { v: 1, dept: 1, erp: 1, force: !!force, by: getCurrentUserValue(), at: new Date().toISOString() }); navW(NAV_CEN_KEY, cfg);
   const c = await tpCtx(); if (!c) throw new Error('sign in / Site URL is not ready'); const its = await fetchAllItems(c.siteId, c.listId, c.token), ex = its.find(x => String((x.fields || {}).Title || '').trim() === NAV_ITEM), val = JSON.stringify(cfg);
   if (ex) await updateItem(c.siteId, c.listId, ex.id, spCoerceFields(c.listId, { Config_Value: val }), c.token); else await createItem(c.siteId, c.listId, { Title: NAV_ITEM, Config_Value: val }, c.token);
 }

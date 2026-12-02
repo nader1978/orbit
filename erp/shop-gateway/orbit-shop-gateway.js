@@ -36,12 +36,12 @@
      customer accounts (optional): SHOP_MAILBOX (the mailbox that sends the codes, e.g. shop@yourcompany.com — the app needs
        the Microsoft Graph application permission Mail.Send), SESSION_SECRET (secret, 32+ random characters)
    ============================================================ */
-const VERSION = '2.2.0';
+const VERSION = '2.2.1';
 let TOKEN = null, SITE = null, LISTS = {};
 const HITS = new Map();   /* simple per-address limit inside one Worker instance */
 
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(runJobs(env)); },   /* Cron Trigger: webhooks, connector flows, exports */
+  async scheduled(event, env, ctx) { ctx.waitUntil(runJobs(env, { cron: 1 })); },   /* Cron Trigger: webhooks, connector flows, exports */
   async fetch(request, env, ctx) {
     const reqUrl = new URL(request.url), isApi = reqUrl.pathname === '/api' || reqUrl.pathname.startsWith('/api/');
     const cors = Object.assign({ 'Access-Control-Allow-Origin': isApi ? '*' : corsOrigin(env, request), 'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, Idempotency-Key, X-API-Key', 'Access-Control-Max-Age': '600', 'Vary': 'Origin' }, SEC_HEADERS);
@@ -577,7 +577,7 @@ async function apiHandle(request, env, ctx, json) {
 async function apiAdmin(env, cl, what, b) {
   if (!cl.admin) aerr(403, 'scope', 'Admin key needed');
   if (what === 'health') { const lists = {}; for (const n of ['Api_Clients', 'Api_Inbox', 'Api_Log', 'Api_Events', 'Api_Subscriptions', 'Api_Connectors', 'Api_Exports']) lists[n] = await listId(env, n).then(() => true, () => false);
-    return { ok: true, gateway: VERSION, lists, mailbox: env.API_MAILBOX || env.SHOP_MAILBOX || '', secrets: Object.keys(env).filter(k => /^CONN_[A-Z0-9_]+$/.test(k)), lastCron: CRON.last || null }; }
+    return { ok: true, gateway: VERSION, lists, mailbox: env.API_MAILBOX || env.SHOP_MAILBOX || '', secrets: Object.keys(env).filter(k => /^CONN_[A-Z0-9_]+$/.test(k)), lastCron: await cronSeen(env) }; }
   if (what === 'test-connector') { const c = await getRow(env, 'Api_Connectors', String(b.id || '')); if (!c) aerr(404, 'not_found', 'No such connector');
     const r = await callOut(env, c.f, { method: S_(b.method) || 'GET', path: S_(b.path) || S_(c.f.TestPath), body: b.body }); return { status: r.status, ok: r.ok, ms: r.ms, body: r.text.slice(0, 2000) }; }
   if (what === 'run') { const r = await runJobs(env, { exportId: b.exportId, force: !!b.exportId }); return r; }
@@ -673,8 +673,15 @@ async function runJobs(env, o) {
   if (['TENANT_ID', 'CLIENT_ID', 'CLIENT_SECRET', 'SITE_URL'].some(k => !env[k])) return done;
   if (!o.exportId) { try { await deliverEvents(env, done); } catch (e) { if (!/not found/.test(e.message)) done.errors.push('events: ' + e.message); } }
   try { await runExports(env, done, o.exportId); } catch (e) { if (!/not found/.test(e.message)) done.errors.push('exports: ' + e.message); }
-  CRON.last = { at: new Date().toISOString(), events: done.events, exports: done.exports, errors: done.errors.length }; return done;
+  CRON.last = { at: new Date().toISOString(), events: done.events, exports: done.exports, errors: done.errors.length };
+  if (o.cron) await cronMark(env, CRON.last).catch(() => {});
+  return done;
 }
+/* the scheduled run happens in another copy of the Worker than the API calls, so its time is kept in SharePoint
+   (Api_Settings → Notes, at most every 5 minutes) — "Check the gateway" reads it from there */
+async function apiSettingsRow(env) { const s = await site(env), l = await listId(env, 'Api_Settings'), r = await g(env, `/sites/${s}/lists/${l}/items?$top=1&$expand=fields`); if (!r.ok) return null; const j = await r.json(); return (j.value || [])[0] || null; }
+async function cronMark(env, last) { if (CRON.saved && Date.now() - CRON.saved < 5 * 60e3) return; CRON.saved = Date.now(); const it = await apiSettingsRow(env); if (!it) return; let n = {}; try { n = JSON.parse((it.fields || {}).Notes || '{}'); } catch (e) {} n.lastCron = last; await updRow(env, 'Api_Settings', it.id, { Notes: JSON.stringify(n).slice(0, 250) }); }
+async function cronSeen(env) { if (CRON.last) return CRON.last; try { const it = await apiSettingsRow(env); const n = JSON.parse(((it || {}).fields || {}).Notes || '{}'); return n.lastCron || null; } catch (e) { return null; } }
 
 /* ---------- OpenAPI 3 description (the API Portal shows it; tools like Postman import it) ---------- */
 function openapi(origin) {

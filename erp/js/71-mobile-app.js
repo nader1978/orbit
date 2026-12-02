@@ -259,7 +259,10 @@ body.mob-on #sectionToast{left:14px!important;right:14px!important;bottom:calc(e
   function render0() { const b = Q('#mbBody'); if (!b) return; { const m = Q('#mob'); m.className = m.className.replace(/\bpg-\S+/g, '').trim(); m.classList.add('pg-' + S.page); } Q('#mbTitle').textContent = S.page === 'home' ? '' : S.page === 'sec' ? '' : TITLES[S.page] || 'ORBIT'; Q('#mbHi').style.display = ['home', 'sec', 'fav', 'recent', 'me'].includes(S.page) ? 'none' : ''; Q('[data-m="back"]').style.display = S.page === 'home' ? 'none' : '';
     const h = new Date().getHours(); Q('#mbHi').innerHTML = S.page === 'home' ? `${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}, <b>${esc((currentUser && (currentUser.displayName || currentUser.username)) || '')}</b>${myWh() || myLoc() ? ' · 📍 ' + esc(myWh() || 'Location ' + myLoc()) : ''}` : esc(myWh() || (myLoc() ? 'Location ' + myLoc() : ''));
     document.querySelectorAll('#mob .mb-nav button').forEach(x => x.classList.toggle('on', x.dataset.nav === S.page));
-    b.innerHTML = sess() + (PAGES[S.page] || (window.MOBX && MOBX.view(S.page)) || PAGES.home)(); if (window.MOBX) MOBX.after(S.page); }
+    const pg = PAGES[S.page] || (window.MOBX && MOBX.view(S.page));
+    /* a screen whose file did not load (often an old copy kept by the browser) — say so instead of showing the home page */
+    if (!pg && /^x_/.test(S.page)) { b.innerHTML = sess() + `<div class="mb-card" style="margin:16px"><h3>⚠ This screen did not load</h3><p>The browser is using an old copy of ORBIT's files (or a file is missing on the website). Reload ORBIT to fetch the new files.</p><button class="mb-btn p" type="button" onclick="location.reload()">↻ Reload ORBIT</button><p class="mb-hint">Still the same? Press Ctrl+F5, or tell your administrator the screen name: ${esc(S.page)}.</p></div>`; return; }
+    b.innerHTML = sess() + (pg || PAGES.home)(); if (window.MOBX) MOBX.after(S.page); }
   const sess = () => getGlobalAccessToken() ? '' : `<div class="mb-sess"><span>🔑 Not connected to Microsoft 365 — nothing can be read or saved.</span><button data-go="x_conn">Connect</button></div>`;
 
   /* ---------- pages ---------- */

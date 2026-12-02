@@ -479,8 +479,8 @@ async function sbMcLoad(gesture) {
   sbMcInfoPaint(); if (PLQ('#view-locsign.active') && rkS.tab === 'sign') sbRender(); return sbMc.ok;
 }
 async function sbMcPdf(blob) {
-  if (!window.pdfjsLib) { await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; sc.onload = ok; sc.onerror = () => no(new Error('The PDF viewer library could not be loaded (internet access needed).')); document.head.appendChild(sc); });
-    const w = await (await fetch('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js')).text(); window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([w], { type: 'text/javascript' })); }
+  if (!window.pdfjsLib) { await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'js/vendor/pdf-3.11.174.min.js'; sc.onload = ok; sc.onerror = () => no(new Error('The PDF viewer library could not be loaded (internet access needed).')); document.head.appendChild(sc); });
+    const w = await (await fetch('js/vendor/pdf.worker-3.11.174.min.js')).text(); window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([w], { type: 'text/javascript' })); }
   const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise, pg = await doc.getPage(1), v0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(2.5, 1800 / v0.width) }), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
   const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height); await pg.render({ canvasContext: cx, viewport: vp }).promise; return c.toDataURL('image/jpeg', 0.9);
 }

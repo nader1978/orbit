@@ -286,7 +286,7 @@ let ms_app = null, ms_timer = null;
 function ms_status(msg, type) { const el = document.querySelector('#msAuthStatus'); if (el) { el.className = 'status-msg ' + (type || 'info'); el.textContent = msg; } try { syncToken(); } catch (e) {} }
 function ms_loadLib() {
   if (window.msal) return Promise.resolve();
-  const urls = ['https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js', 'https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js'];
+  const urls = ['js/vendor/msal-browser-2.38.3.min.js', 'https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js'];   /* served by ORBIT itself; Microsoft's CDN only as a fallback */
   return urls.reduce((p, u) => p.catch(() => new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = u; sc.onload = res; sc.onerror = () => rej(new Error('Could not load the Microsoft sign-in library.')); document.head.appendChild(sc); })), Promise.reject());
 }
 async function ms_init() {

@@ -145,7 +145,7 @@
 
   /* ---------- barcode scanner ---------- */
   let ZX = null;
-  const loadZx = () => ZX || (ZX = new Promise((res, rej) => { if (window.ZXing) return res(window.ZXing); const s = document.createElement('script'); s.src = 'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js'; s.onload = () => res(window.ZXing); s.onerror = () => { ZX = null; rej(new Error('the barcode reader could not be downloaded')); }; document.head.appendChild(s); }));
+  const loadZx = () => ZX || (ZX = new Promise((res, rej) => { if (window.ZXing) return res(window.ZXing); const s = document.createElement('script'); s.src = 'js/vendor/zxing-0.21.3.min.js'; s.onload = () => res(window.ZXing); s.onerror = () => { ZX = null; rej(new Error('the barcode reader could not be downloaded')); }; document.head.appendChild(s); }));
   function bcScan(title) { return new Promise(resolve => {
     const ov = document.createElement('div'); ov.className = 'mx-cam'; ov.innerHTML = `<video playsinline muted autoplay></video><div class="mx-camtop"><button type="button" data-c="x">✕</button><b>${esc(title || 'Scan the barcode')}</b><span></span></div><div class="mx-frame bc"><i></i><i></i><i></i><i></i><span class="mx-scanline"></span></div><div class="mx-camhint">Hold the barcode inside the frame</div><div class="mx-camres"><div class="mx-camb"><input class="mx-bcin" placeholder="or type the code" inputmode="numeric"><button type="button" data-c="ok">OK</button></div></div>`;
     (Q('#mob') || document.body).appendChild(ov); const vid = ov.querySelector('video'); let stream = null, alive = true, zr = null;

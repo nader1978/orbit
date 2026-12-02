@@ -48,7 +48,7 @@
     for (let i = 0; i < a.length; i += 4) { let y = a[i]; if (dark) y = 255 - y; y = (y - 128) * 1.8 + 128; y = y < 0 ? 0 : y > 255 ? 255 : y; a[i] = a[i + 1] = a[i + 2] = y; } g.putImageData(d, 0, 0); return c; }
   async function readOdo(img, box, last, onP) {
     const T = await loadTess(); onP && onP('Reading the numbers…'); const c = prep(img, box), cands = new Map();
-    for (const psm of ['7', '11']) { const r = await T.recognize(c, 'eng', { logger: m => { if (m.status === 'recognizing text' && onP) onP('Reading the numbers… ' + Math.round(m.progress * 100) + '%'); }, tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: psm });
+    for (const psm of ['7', '11']) { const r = await T.recognize(c, 'eng', { workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1', logger: m => { if (m.status === 'recognizing text' && onP) onP('Reading the numbers… ' + Math.round(m.progress * 100) + '%'); }, tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: psm });
       String(r.data.text || '').replace(/[^\d\s]/g, ' ').split(/\s+/).filter(x => x.length >= 3 && x.length <= 7).forEach(x => { const v = +x; cands.set(v, (cands.get(v) || 0) + 1); }); }
     let L2 = [...cands.keys()]; const lv = num(last); const score = v => (lv ? (v >= lv && v <= lv + 3000 ? 1000 : v >= lv ? 200 : 0) - Math.min(900, Math.abs(v - lv) / 10) : String(v).length * 10) + cands.get(v) * 5;
     L2.sort((a, b) => score(b) - score(a)); return L2.slice(0, 4); }

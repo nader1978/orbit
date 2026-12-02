@@ -75,7 +75,9 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:start;
   async function boot() {
     document.documentElement.lang = L; document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr'; $('#lang').textContent = L === 'ar' ? 'English' : 'عربي';
     try { let cat = null; if (API) { const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ a: 'catalog' }) }); cat = await r.json(); }
-      else { const r = await fetch((CFG.data || 'data/') + 'catalog.json', { cache: 'no-cache' }); cat = await r.json(); API = (cat.shop || {}).api || ''; }
+      else { const r = await fetch((CFG.data || 'data/') + 'catalog.json', { cache: 'no-cache' }); cat = await r.json(); API = (cat.shop || {}).api || '';
+        /* the GitHub copy can be older than ORBIT's last publish — the gateway serves the live one */
+        if (API) { try { const r2 = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ a: 'catalog' }) }); if (r2.ok) { const live = await r2.json(); if (live && live.shop) cat = live; } } catch (e) {} } }
       SHOP = cat.shop || {}; } catch (e) { SHOP = {}; }
     if (SHOP.color) document.documentElement.style.setProperty('--c', SHOP.color); $('#shopName').textContent = (L === 'ar' && SHOP.ar ? SHOP.ar : SHOP.name || '') + ' · ' + t('title'); document.title = t('title') + ' · ' + (SHOP.name || '');
     if (SES) { await loadMe(); } render();

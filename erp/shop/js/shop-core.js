@@ -133,6 +133,8 @@
         del: { fee: num(set.deliveryFee), free: num(set.freeOver), min: num(set.minOrder), em: set.emirateFees || {}, slots: set.slots || [], lead: num(set.leadDays) || 1 } },
       cats, items, coupons };
     if (o.mkt) res.shop.mkt = o.mkt;   /* marketplace: open for sellers, terms version, payout methods, categories */
+    /* marketplace: one store page per approved seller (#/store/<slug>) */
+    if (o.sellers) res.sellers = o.sellers.filter(x => x.status === 'approved' && x.code).map(x => { const st = x.store || {}; return { c: x.code, n: x.name, s: st.slug || x.code.toLowerCase(), a: String(st.about || '').slice(0, 1500), l: st.logo || '', e: x.emirate || '', k: items.filter(i => i.sc === x.code).length }; });
     return res;
   }
 

@@ -25,8 +25,8 @@
   const LISTS = {
     /* seller accounts (the gateway writes sign-up and sign-in; ORBIT approves, sets plan / delivery / payout) */
     Shop_Sellers: ['Code', 'Email', 'Phone', 'Status', 'Contact', 'TradeLicense', 'LicenseExpiry', 'TRN', 'Emirate', 'City', 'ShipMode', 'PayoutOk', 'TermsVer', 'TermsAt', 'SupplierId', 'Lang',
-      'OtpPurpose', 'OtpExp', 'OtpHash', 'OtpSentAt', 'DataHash', 'CreatedAt', 'VerifiedAt', 'LastLogin', 'ApprovedBy', 'ApprovedAt', 'StatusWhy'].map(T)
-      .concat(['OtpTries', 'OtpSends', 'SessVer'].map(N)).concat(['Address', 'Plan', 'Payout', 'PayoutReq', 'Notes', 'History'].map(M)),
+      'OtpPurpose', 'OtpExp', 'OtpHash', 'OtpSentAt', 'DataHash', 'CreatedAt', 'VerifiedAt', 'LastLogin', 'ApprovedBy', 'ApprovedAt', 'StatusWhy', 'StoreSlug', 'StoreLogo'].map(T)
+      .concat(['OtpTries', 'OtpSends', 'SessVer'].map(N)).concat(['Address', 'Plan', 'Payout', 'PayoutReq', 'Notes', 'History', 'StoreAbout'].map(M)),
     /* products the sellers submit (pending → approved / rejected / changes) */
     Shop_SellerProducts: ['SellerCode', 'SellerId', 'Sku', 'NameAr', 'Category', 'Brand', 'Status', 'Reason', 'ItemCode', 'Available', 'VatCat', 'Uom', 'SubmittedAt', 'ReviewedBy', 'ReviewedAt'].map(T)
       .concat(['Price', 'WasPrice', 'LeadDays', 'MinQty', 'MaxQty', 'Version'].map(N)).concat(['DescEn', 'DescAr', 'Images'].map(M)),
@@ -93,7 +93,7 @@
   /* ---------- row mapping ---------- */
   const sellerFromRow = r => ({ id: Number(r.id), code: String(r.code || ''), name: r.title || '', email: String(r.email || '').toLowerCase(), phone: r.phone || '', status: SELLER_STATUS[r.status] ? r.status : 'otp', contact: r.contact || '', license: r.tradelicense || '', licenseExp: day(r.licenseexpiry), trn: r.trn || '',
     emirate: r.emirate || '', city: r.city || '', address: J(r.address, {}), ship: SHIP[r.shipmode] ? r.shipmode : '', plan: r.plan ? normPlan(r.plan) : null, payout: J(r.payout, null), payoutReq: J(r.payoutreq, null), payoutOk: r.payoutok === '1', termsVer: String(r.termsver || ''), termsAt: r.termsat || '',
-    supplierId: String(r.supplierid || ''), createdAt: r.createdat || '', verifiedAt: r.verifiedat || '', lastLogin: r.lastlogin || '', approvedBy: r.approvedby || '', approvedAt: r.approvedat || '', why: r.statuswhy || '', notes: r.notes || '', history: J(r.history, []), lang: r.lang || 'en' });
+    supplierId: String(r.supplierid || ''), createdAt: r.createdat || '', verifiedAt: r.verifiedat || '', lastLogin: r.lastlogin || '', approvedBy: r.approvedby || '', approvedAt: r.approvedat || '', why: r.statuswhy || '', notes: r.notes || '', history: J(r.history, []), lang: r.lang || 'en', store: { slug: String(r.storeslug || ''), logo: String(r.storelogo || ''), about: String(r.storeabout || '') } });
   const prodFromRow = r => ({ id: Number(r.id), seller: String(r.sellercode || ''), sellerId: String(r.sellerid || ''), sku: r.sku || '', name: r.title || '', nameAr: r.namear || '', category: r.category || '', brand: r.brand || '', status: PROD_STATUS[r.status] ? r.status : 'pending', reason: r.reason || '',
     itemCode: r.itemcode || '', available: r.available !== '0', vat: r.vatcat || 'S', uom: r.uom || 'pcs', submittedAt: r.submittedat || '', reviewedBy: r.reviewedby || '', reviewedAt: r.reviewedat || '', price: num(r.price), wasPrice: num(r.wasprice), leadDays: num(r.leaddays), minQty: num(r.minqty), maxQty: num(r.maxqty), version: num(r.version) || 1,
     descEn: r.descen || '', descAr: r.descar || '', images: J(r.images, []) });

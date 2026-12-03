@@ -63,6 +63,9 @@
           await U.move(o, nx.to, set); o.timeline = (o.timeline || []).concat([Object.assign(P.tl(nx.to, nx.why, ''), { internal: 1 })]); await U.save(o, set, null, {}); n++; }
       }
       if (n) drop('Shop_SellerOrders', 'Shop_Orders');
+      /* 4. a seller changed its store page (address, logo, about) → publish again so the website shows it */
+      try { const sig = JSON.stringify(sellers.filter(x => x.status === 'approved').map(x => [x.code, x.name, x.store])), key = 'orbit_mkt_store_sig', old = localStorage.getItem(key);
+        if (old !== sig) { localStorage.setItem(key, sig); if (old != null || sellers.some(x => x.store && x.store.slug)) await U.publish('orders'); } } catch (e) {}
     }
     return n;
   }
@@ -215,7 +218,7 @@
     const list = d.sellers || [], s = v.sel && list.find(x => String(x.id) === v.sel);
     if (s) { if (v.__sid !== s.id) { v.__sid = s.id; planToV(v, 's_', M.normPlan(s.plan || d.mset.plan)); v.s_ship = s.ship || d.mset.ship; v.s_notes = s.notes; v.why = ''; }
       const sum = M.sellerSummary(s, d.sos, d.stmts, d.mset), req = s.payoutReq, pay = s.payout;
-      return H.card('', H.btn('← All sellers', 'mkBack', 's')) + H.card(esc(s.name) + ' ' + pill(s.status, M.SELLER_STATUS), `<div class="mk-g">${[['Code', s.code || '—'], ['Contact', s.contact], ['E-mail', s.email], ['Mobile', s.phone], ['Trade licence', s.license + (s.licenseExp ? ' · expires ' + s.licenseExp : '')], ['TRN', s.trn || '— (not VAT registered)'], ['Emirate', s.emirate + (s.city ? ' · ' + s.city : '')], ['Address', (s.address || {}).line || ''], ['Registered', s.createdAt ? dmy(s.createdAt) : ''], ['Terms accepted', s.termsVer ? 'v' + s.termsVer + ' · ' + dmy(s.termsAt) : 'no'], ['Supplier account', s.supplierId || '—']].map(([a, b]) => `<div class="ei-kv"><span>${a}</span><b>${esc(String(b || ''))}</b></div>`).join('')}</div>`
+      return H.card('', H.btn('← All sellers', 'mkBack', 's')) + H.card(esc(s.name) + ' ' + pill(s.status, M.SELLER_STATUS), `<div class="mk-g">${[['Code', s.code || '—'], ['Contact', s.contact], ['E-mail', s.email], ['Mobile', s.phone], ['Trade licence', s.license + (s.licenseExp ? ' · expires ' + s.licenseExp : '')], ['TRN', s.trn || '— (not VAT registered)'], ['Emirate', s.emirate + (s.city ? ' · ' + s.city : '')], ['Address', (s.address || {}).line || ''], ['Store page', (s.store || {}).slug ? '#/store/' + s.store.slug : '— (not set yet)'], ['Registered', s.createdAt ? dmy(s.createdAt) : ''], ['Terms accepted', s.termsVer ? 'v' + s.termsVer + ' · ' + dmy(s.termsAt) : 'no'], ['Supplier account', s.supplierId || '—']].map(([a, b]) => `<div class="ei-kv"><span>${a}</span><b>${esc(String(b || ''))}</b></div>`).join('')}</div>`
           + (s.licenseExp && s.licenseExp < today() ? '<div class="mb-hint mb-bad">⚠ The trade licence has expired.</div>' : '') + (s.why ? `<div class="mb-hint">${esc(s.why)}</div>` : ''))
         + (s.status === 'approved' ? H.kpis([['Orders', String(sum.orders)], ['Open', String(sum.open)], ['Sales', n2(sum.sales)], ['Not yet settled', n2(sum.unsettled)], ['To pay', n2(sum.due)], ['Paid', n2(sum.paid)]]) : '')
         + H.card('Fee plan & delivery', planInputs(v, 's_') + H.f('Delivery', H.seg('s_ship', Object.entries(M.SHIP), 'direct')) + H.f('Notes (only staff see them)', H.txt('s_notes')) + (s.status === 'approved' ? H.btn('💾 Save plan & delivery', 'mkSave', 's') : ''))

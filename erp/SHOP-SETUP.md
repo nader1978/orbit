@@ -164,6 +164,13 @@ VAT (5% by default) is added on the fees. Sellers with a TRN also get the VAT on
 
 **Security**: a seller signs in with an e-mail code; a seller key is signed separately from customer keys. A seller only reaches its own products, orders and statements. Customer contact details are shown only for orders the seller ships directly, and only until they are delivered. Photos: JPG / PNG / WebP up to 2 MB, at most 6 per product. Bank details reach the browser masked (AE07 •••• 3456).
 
+### Seller store pages (gateway 2.2.2, build 543)
+- Every approved seller has its own page on the shop: `https://<your shop>/#/store/<address>`. The directory of all sellers is `#/sellers` (linked in the footer as **Our sellers**).
+- The seller sets the address, a short introduction and a logo on **seller.html → My store page**. Addresses are 3–40 letters, numbers or dashes, unique, and a few words (admin, api, shop …) are reserved.
+- A product's **Sold by** line links to its seller's page. A pending or suspended seller has no page.
+- ORBIT republishes the catalogue by itself when a seller changes its page (the next time the shop inbox is processed). Staff can see the address on the seller's card in **Marketplace → Sellers**.
+- The shop website now prefers the gateway's live catalogue whenever it is newer than the copy on GitHub, so new products appear even if the GitHub push failed.
+
 ## 2 · Or: the Power Automate flow (Premium licence for the HTTP trigger)
 
 Create an **Instant cloud flow → "When an HTTP request is received"**.

@@ -1,4 +1,4 @@
-# ORBIT ERP — client edition, build 542
+# ORBIT ERP — client edition, build 543
 
 This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new **Finance & Accounts** module (phase 1: accounting core).
 

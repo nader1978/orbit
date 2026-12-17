@@ -205,10 +205,13 @@
     try { const base = String(c.path || 'shop/data').replace(/^\/+|\/+$/g, ''), branch = c.branch || 'main';
       /* photos already on GitHub are not sent again */
       const imgs = [...GH.q.keys()].filter(k => k.startsWith('img/')); if (imgs.length) { const have = new Set(((await ghApi(c, 'GET', '/contents/' + base.split('/').map(encodeURIComponent).join('/') + '/img?ref=' + encodeURIComponent(branch))) || []).map(f => 'img/' + f.name)); imgs.forEach(k => { if (have.has(k)) GH.q.delete(k); }); }
+      [...GH.q.keys()].forEach(k => { if (/:|%|\.\.|^\//.test(k)) GH.q.delete(k); });   /* never a picture address (data:, http…) as a file name */
       const items = [...GH.q.entries()]; if (!items.length) return 0;
       const ref = await ghApi(c, 'GET', '/git/ref/heads/' + encodeURIComponent(branch)); if (!ref) throw new Error('Branch ' + branch + ' not found');
       const head = await ghApi(c, 'GET', '/git/commits/' + ref.object.sha), tree = [];
-      for (const [k, v] of items) { const bytes = typeof v === 'function' ? await v() : new TextEncoder().encode(v), blob = await ghApi(c, 'POST', '/git/blobs', { content: u8b64(bytes), encoding: 'base64' }); tree.push({ path: base + '/' + k, mode: '100644', type: 'blob', sha: blob.sha }); }
+      for (const [k, v] of items) { let bytes; try { bytes = typeof v === 'function' ? await v() : new TextEncoder().encode(v); } catch (e) { if (k.startsWith('img/')) { GH.q.delete(k); continue; } throw e; }   /* a missing photo is skipped, the rest is still sent */
+        const blob = await ghApi(c, 'POST', '/git/blobs', { content: u8b64(bytes), encoding: 'base64' }); tree.push({ path: base + '/' + k, mode: '100644', type: 'blob', sha: blob.sha }); }
+      if (!tree.length) return 0;
       const t = await ghApi(c, 'POST', '/git/trees', { base_tree: head.tree.sha, tree }), cm = await ghApi(c, 'POST', '/git/commits', { message: 'Online shop: ' + items.length + ' file(s) from ORBIT' + (why ? ' (' + why + ')' : '') + ' · ' + me(), tree: t.sha, parents: [ref.object.sha] });
       await ghApi(c, 'PATCH', '/git/refs/heads/' + encodeURIComponent(branch), { sha: cm.sha });
       items.forEach(([k]) => GH.q.delete(k)); GH.at = Date.now(); GH.err = ''; GH.last = items.length + ' file(s)'; return items.length;
@@ -217,7 +220,7 @@
   /* after a publish: the catalogue (only if something a customer sees changed) and any new photos */
   function ghCatalog(cat) {
     if (!ghOn()) return; const sig = JSON.stringify(Object.assign({}, cat, { ver: '', at: '' })); if (sig !== GH.sentCat) { GH.q.set('catalog.json', JSON.stringify(cat)); GH.sentCat = sig; }
-    [...new Set(cat.items.flatMap(i => i.img).filter(f => f && !/^https?:/.test(f)))].forEach(f => { ['', 't-'].forEach(pf => { if (!GH.q.has('img/' + pf + f)) GH.q.set('img/' + pf + f, () => spBytes('img/' + pf + f)); }); });
+    [...new Set(cat.items.filter(i => !i.dm).flatMap(i => i.img || []).filter(f => f && !/^(https?|data|blob):/i.test(f) && !/[\\/?#%:]/.test(f)))].forEach(f => { ['', 't-'].forEach(pf => { if (!GH.q.has('img/' + pf + f)) GH.q.set('img/' + pf + f, () => spBytes('img/' + pf + f)); }); });
   }
   setInterval(() => { if (GH.q.size && document.visibilityState !== 'hidden') ghFlush('auto'); }, 5 * 60000);
 
@@ -412,7 +415,7 @@
   }
   async function websiteFiles(onStep) {
     const cat = await publish('files'); if (!cat) throw new Error(PUB.err || 'Publishing failed'); const files = [{ name: 'data/catalog.json', data: new TextEncoder().encode(JSON.stringify(cat)) }];
-    const names = [...new Set(cat.items.flatMap(i => i.img).filter(f => f && !/^https?:/.test(f)))];
+    const names = [...new Set(cat.items.filter(i => !i.dm).flatMap(i => i.img || []).filter(f => f && !/^(https?|data|blob):/i.test(f) && !/[\\/?#%:]/.test(f)))];
     for (const f of names) for (const n of [f, 't-' + f]) { onStep && onStep(n); try { const { siteId, token } = await sp(), r = await fetch(`https://graph.microsoft.com/v1.0/sites/${siteId}/drive/root:/${enc(FOLDER + '/img/' + n)}:/content`, { headers: { Authorization: 'Bearer ' + token } }); if (r.ok) files.push({ name: 'data/img/' + n, data: new Uint8Array(await r.arrayBuffer()) }); } catch (e) {} }
     const a = document.createElement('a'); a.href = URL.createObjectURL(zip(files)); a.download = 'shop-data-' + today() + '.zip'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
     return { products: cat.items.length, files: files.length };

@@ -32,6 +32,10 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 568 — GitHub push fixed for sample products
+- Sample products keep their pictures inside the catalogue, so they are no longer sent to GitHub as separate picture files (this caused “Not found: img/data:image…” and stopped the push).
+- A product photo that cannot be found is skipped; the rest of the push goes through.
+
 ## Build 567 — no false "partly uploaded" warning
 When a file fails to load, ORBIT now asks the server again before warning.
 - **Missing on the server:** the red strip appears, as before.

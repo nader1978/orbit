@@ -1,0 +1,1 @@
+{ "name": "orbit-gateway-node", "version": "2.0.0", "private": true, "type": "module", "description": "ORBIT shop gateway + ORBIT API v1 on your own server (same code as the Cloudflare Worker)", "engines": { "node": ">=18" }, "scripts": { "start": "node orbit-gateway-node.mjs" } }

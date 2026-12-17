@@ -1,4 +1,4 @@
-# ORBIT ERP — client edition, build 566
+# ORBIT ERP — client edition, build 567
 
 This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new **Finance & Accounts** module (phase 1: accounting core).
 
@@ -30,6 +30,12 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+
+
+## Build 567 — no false "partly uploaded" warning
+When a file fails to load, ORBIT now asks the server again before warning.
+- **Missing on the server:** the red strip appears, as before.
+- **Only a hiccup** (a slow connection, or GitHub still publishing): a short amber note says so and suggests Ctrl+F5.
 
 ## Build 566 — the shop on its own address (shop.alnajjar.net)
 The shop website can live in its own GitHub repository with its own domain, for example repository `shop` → https://shop.alnajjar.net/ with data folder `data`. Online Shop → Website connection explains both ways, and its "open the shop" link follows the Website address in the settings.

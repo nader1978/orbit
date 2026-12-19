@@ -32,6 +32,18 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 572 — Sending windows: header, move, resize, minimise / maximise / close
+- ✉ Share by e-mail, 💬 Send by WhatsApp and ⚙ My WhatsApp number open in one window frame (js/115-send-window.js): a title bar like the page header (icon tile, title, subtitle, accent line — blue for e-mail, green for WhatsApp).
+- Drag the title bar to move; drag any edge or corner to resize (minimum 420 × 300); — minimise (docks bottom-left, click to bring back), ☐ maximise / ❐ restore (or double-click the title), ✕ close. Size and place are remembered per window on this browser; on a phone the window fills the screen.
+- Releasing the mouse outside the window after moving / resizing no longer closes it. The general pop-up controls (js/34) leave these three windows alone.
+
+## Build 571 — E-mail and WhatsApp set-up from NFPC ORBIT 878
+- 💬 Send via WhatsApp in every "Share by email" window (js/113-whatsapp-share.js): the report goes as Image, PDF, Excel or Word. Each user registers his own WhatsApp number once (⚙ My WhatsApp number — Meta WhatsApp Business Cloud API or an HTTP gateway; kept on that device only). "🚀 Send now" pushes it to every selected recipient; recipients' numbers come from the user profile / Employees list or are typed (default country code 971).
+- 📥 Inbox page (js/114-inbox.js, Admin → Projects & tasks): incoming WhatsApp messages (Meta → Power Automate → SharePoint list WA_Inbox — see 📘 Receiving setup) and the user's Outlook e-mails (Microsoft asks once for Mail.Read); reply, write new e-mails, Sent box.
+- E-mail sending: photos are shrunk until a mail fits Microsoft's ~3 MB limit, and what still does not fit goes in follow-up e-mails (attachments part 2 of n). Bcc kept. Mail goes from the active Microsoft 365 account (also after "Switch account").
+- New professional e-mail layout for every "Share by email" (header with your company name from branding, message box, row count, striped table).
+- Files: js/01, js/09, js/113 (new), js/114 (new), index.html, mobile.html.
+
 ## Build 570 — Tagalog, Malayalam, Tamil, Hindi and Urdu built in
 - 🌐 menu now has built-in Tagalog (Filipino), മലയാളം (Malayalam), தமிழ் (Tamil), हिन्दी (Hindi) and اردو (Urdu, right-to-left). They work on every device, phones included — no browser translator needed.
 - These lists cover the most-used text: sign-in, menus, buttons and the phone app (about 400–440 texts each). On a computer with Chrome / Edge, Hindi and Tamil also get the rest translated by the browser; Tagalog, Malayalam and Urdu are not offered by the browser translator, so their remaining text stays English.

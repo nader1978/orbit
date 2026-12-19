@@ -1,6 +1,7 @@
 /* ============================================================
    🌐 ORBIT LANGUAGES — English, العربية (right-to-left) and more
-   - Arabic is built in (js/i18n/ar.js) and works on every device, phones included.
+   - Arabic (every screen) and Tagalog, Malayalam, Tamil, Hindi, Urdu (core list: sign-in, menus, buttons, phone app)
+     are built in (js/i18n/<code>.js) and work on every device, phones included.
    - Other languages use the translator built into Chrome / Edge on a computer (on-device: no text leaves the PC).
      The same translator also fills any Arabic text the built-in list does not cover yet.
    - Only ORBIT's own screen text is translated — never your data (names, items, codes…): a text is translated
@@ -15,7 +16,9 @@
   /* code, own name, English name, built-in list?, right-to-left? */
   const LANGS = [
     ['en', 'English', 'English', 1, 0], ['ar', 'العربية', 'Arabic', 1, 1],
-    ['hi', 'हिन्दी', 'Hindi'], ['bn', 'বাংলা', 'Bengali'], ['fr', 'Français', 'French'], ['es', 'Español', 'Spanish'],
+    ['tl', 'Tagalog', 'Filipino', 1, 0], ['ml', 'മലയാളം', 'Malayalam', 1, 0], ['ta', 'தமிழ்', 'Tamil', 1, 0],
+    ['hi', 'हिन्दी', 'Hindi', 1, 0], ['ur', 'اردو', 'Urdu', 1, 1],
+    ['bn', 'বাংলা', 'Bengali'], ['fr', 'Français', 'French'], ['es', 'Español', 'Spanish'],
     ['de', 'Deutsch', 'German'], ['it', 'Italiano', 'Italian'], ['pt', 'Português', 'Portuguese'], ['tr', 'Türkçe', 'Turkish'],
     ['ru', 'Русский', 'Russian'], ['zh', '中文', 'Chinese'], ['ja', '日本語', 'Japanese'], ['ko', '한국어', 'Korean'],
     ['id', 'Bahasa Indonesia', 'Indonesian'], ['vi', 'Tiếng Việt', 'Vietnamese'], ['th', 'ไทย', 'Thai'], ['he', 'עברית', 'Hebrew', 0, 1]];
@@ -37,6 +40,7 @@ html[dir=rtl] th,html[dir=rtl] td{text-align:start}
 html[dir=rtl] .sb-toggle{right:auto;left:8px}
 @media (max-width:820px){html[dir=rtl] .sidebar,html[dir=rtl] body.sb-mini .sidebar{left:auto!important;right:0!important;transform:translateX(102%)}html[dir=rtl] body.m-nav-open .sidebar{transform:translateX(0)}}
 #mob.ei-dock .mb-lang{display:none!important}
+html:not([lang=en]) #mob .mb-nav button{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px;letter-spacing:-.1px}
 #langBtn{width:auto!important;padding:0 10px!important;font-size:13px!important;font-weight:700;white-space:nowrap}
 html #loginScreen>#langLogin{position:absolute!important;top:14px;inset-inline-end:14px;z-index:50!important;border:1px solid rgba(255,255,255,.35);background:rgba(15,23,42,.35);color:#fff;border-radius:999px;padding:6px 12px;font:600 13px system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(6px)}
 #i18nMenu{position:fixed;z-index:2147483000;background:#fff;color:#0f172a;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 18px 50px rgba(15,23,42,.25);padding:8px;width:min(300px,calc(100vw - 16px));max-height:min(70vh,560px);overflow:auto;font:14px system-ui,"Segoe UI",Tahoma,sans-serif;direction:ltr}
@@ -62,6 +66,9 @@ html.dark #i18nMenu,body.dark-mode #i18nMenu{background:#0f172a;color:#e2e8f0;bo
     const lead = m[1], core = m[2], trail = m[3];
     let r = look(core + trail.trimEnd()); if (r) return lead + r + (trail.match(/\s*$/)[0]);
     r = look(core); if (r) return lead + r + trail;
+    /* "Good afternoon, Administrator", "Status: Open" … — translate the label part and keep the rest (a name, a number) */
+    const cut = core.search(/, |: /);
+    if (cut > 0) { const a = look(core.slice(0, cut)); if (a) return lead + a + core.slice(cut) + trail; }
     want(core); return null;
   }
   const ST = { cb: 0, set: 0, ms: 0 };
@@ -136,7 +143,7 @@ html.dark #i18nMenu,body.dark-mode #i18nMenu{background:#0f172a;color:#e2e8f0;bo
   }
 
   /* ---------- language buttons: top bar, sign-in page, phone app ---------- */
-  const short = c => c === 'ar' ? 'ع' : c.toUpperCase();
+  const short = c => ({ ar: 'ع', ur: 'اردو', ml: 'മ', ta: 'த', hi: 'हि', tl: 'TL' })[c] || c.toUpperCase();
   let btnT = 0; const buttonsSoon = () => { if (!btnT) btnT = requestAnimationFrame(() => { btnT = 0; buttons(); }); };
   function mk(tag, id, cls, html, ttl) { const b = document.createElement(tag); if (id) b.id = id; if (cls) b.className = cls; b.type = 'button'; b.innerHTML = html; b.title = ttl; b.setAttribute('aria-label', ttl); b.setAttribute('data-no-i18n', ''); b.addEventListener('click', ev => { ev.stopPropagation(); menu(b); }); return b; }
   function buttons() {
@@ -155,7 +162,7 @@ html.dark #i18nMenu,body.dark-mode #i18nMenu{background:#0f172a;color:#e2e8f0;bo
     const m = menuEl = document.createElement('div'); m.id = 'i18nMenu'; m.setAttribute('data-no-i18n', ''); m.setAttribute('role', 'menu');
     const row = x => `<button data-l="${x[0]}" class="${x[0] === lang ? 'on' : ''}" ${!x[3] && !hasMT ? 'disabled' : ''} dir="auto"><span class="i18n-n">${x[1]}${x[1] !== x[2] ? ` <small>· ${x[2]}</small>` : ''}</span>${x[0] === lang ? '✓' : ''}</button>`;
     m.innerHTML = `<div class="i18n-h">Language · اللغة</div>${LANGS.filter(x => x[3]).map(row).join('')}<div class="i18n-h">More · translated by your browser</div>${LANGS.filter(x => !x[3]).map(row).join('')}`
-      + `<div class="i18n-msg">${hasMT ? 'English and العربية are built in and work on every device. The other languages use the translator inside Chrome / Edge on this computer — the first time, it downloads the language (a minute or two). Nothing you type leaves your computer.' : 'English and العربية work on every device. The other languages need Chrome or Edge on a computer (the translator built into those browsers), so they are greyed out here.'}</div>`;
+      + `<div class="i18n-msg">${hasMT ? 'English, العربية, Tagalog, മലയാളം, தமிழ், हिन्दी and اردو are built in and work on every device, phones included (Arabic covers every screen; the others cover sign-in, menus, buttons and the phone app). The other languages use the translator inside Chrome / Edge on this computer — the first time, it downloads the language. Nothing you type leaves your computer.' : 'English, العربية, Tagalog, മലയാളം, தமிழ், हिन्दी and اردو work on every device, phones included. The other languages need Chrome or Edge on a computer (the translator built into those browsers), so they are greyed out here.'}</div>`;
     document.body.appendChild(m);
     const r = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
     m.style.top = Math.min(innerHeight - h - 8, r.bottom + 6) + 'px'; m.style.left = Math.max(8, Math.min(innerWidth - w - 8, (rtl ? r.left : r.right - w))) + 'px';
@@ -169,13 +176,13 @@ html.dark #i18nMenu,body.dark-mode #i18nMenu{background:#0f172a;color:#e2e8f0;bo
           if (a !== 'available') await Translator.create(Object.assign({}, opt, { monitor(mm) { mm.addEventListener('downloadprogress', ev => { msg.textContent = 'Downloading ' + x[2] + ' · ' + Math.round((ev.loaded || 0) * 100) + '%'; }); } }));
         } catch (er) { msg.textContent = 'Could not prepare ' + x[2] + ': ' + (er && er.message || er); return; } }
       try { localStorage.setItem(LS, c); } catch (er) {}
-      msg.textContent = c === 'ar' ? 'جارٍ التبديل إلى العربية…' : 'Switching to ' + x[2] + '…';
+      msg.textContent = 'Switching to ' + x[1] + '…';
       const u = new URL(location.href); if (u.searchParams.has('lang')) { u.searchParams.set('lang', c); location.replace(u.toString()); } else location.reload();
     });
     setTimeout(() => document.addEventListener('click', outside, true), 0);
   }
   function note(kind) {
-    const t = kind === 'no-mt' ? 'This language needs Chrome or Edge on a computer — on this device ORBIT stays in English. Tap 🌐 to choose English or العربية.'
+    const t = kind === 'no-mt' ? 'This language needs Chrome or Edge on a computer — on this device ORBIT stays in English. Tap 🌐 to choose a built-in language.'
       : 'Tap here once to finish setting up ' + info[2] + ' (the browser downloads it the first time).';
     const n = document.createElement('div'); n.setAttribute('data-no-i18n', ''); n.style.cssText = 'position:fixed;z-index:2147482000;bottom:16px;inset-inline-start:16px;max-width:360px;background:#1e293b;color:#fff;padding:12px 14px;border-radius:12px;font:13px system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.3);cursor:pointer';
     n.textContent = t; document.body.appendChild(n);

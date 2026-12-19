@@ -32,6 +32,12 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 570 — Tagalog, Malayalam, Tamil, Hindi and Urdu built in
+- 🌐 menu now has built-in Tagalog (Filipino), മലയാളം (Malayalam), தமிழ் (Tamil), हिन्दी (Hindi) and اردو (Urdu, right-to-left). They work on every device, phones included — no browser translator needed.
+- These lists cover the most-used text: sign-in, menus, buttons and the phone app (about 400–440 texts each). On a computer with Chrome / Edge, Hindi and Tamil also get the rest translated by the browser; Tagalog, Malayalam and Urdu are not offered by the browser translator, so their remaining text stays English.
+- Labels with a name or number after them ("Good afternoon, Nader", "Status: Open") now translate the label part.
+- Files: js/00i-i18n.js, js/i18n/tl.js, ml.js, ta.js, hi.js, ur.js (new).
+
 ## Build 569 — ORBIT in Arabic (right-to-left) and more languages
 - New 🌐 button on the top bar, the sign-in page and the phone app: English · العربية, plus Hindi, Bengali, French, Spanish, German, Italian, Portuguese, Turkish, Russian, Chinese, Japanese, Korean, Indonesian, Vietnamese, Thai and Hebrew.
 - Arabic is built in (js/i18n/ar.js, about 5,100 screen texts) and works on every device, phones included. The whole layout turns right-to-left: side panel on the right, phone menu slides in from the right.

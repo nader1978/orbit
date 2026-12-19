@@ -154,7 +154,7 @@ function ffScan() {
   function setBd(on) { const bd = document.querySelector('#teBackdrop'); if (bd) bd.style.display = on ? 'block' : 'none'; }
   function addCtl(ov, box, isFull, win) {
     let c = box.querySelector('.mdl-ctl');
-    if (c) { const f = c.querySelector('.mdl-f'); if (f) { const tx = isFull ? '❐' : '☐', tt = isFull ? 'Restore down' : 'Maximize'; if (f.textContent !== tx) f.textContent = tx; if (f.title !== tt) f.title = tt; } return; }
+    if (c) { const f = c.querySelector('.mdl-f'); if (f) { const tx = isFull ? '❐' : '☐', tt = isFull ? 'Restore down' : 'Maximize'; if (!(window.ORBIT_I18N_SAME ? ORBIT_I18N_SAME(f, tx) : f.textContent === tx)) f.textContent = tx; if (f.title !== tt) f.title = tt; } return; }
     c = document.createElement('div'); c.className = 'mdl-ctl';
     c.innerHTML = '<button class="mdl-m" type="button" title="Minimize">—</button><button class="mdl-f" type="button" title="' + (isFull ? 'Restore down' : 'Maximize') + '">' + (isFull ? '❐' : '☐') + '</button><button class="mdl-x" type="button" title="Close">✕</button>';
     c.addEventListener('click', e => {

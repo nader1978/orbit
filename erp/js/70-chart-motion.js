@@ -72,7 +72,7 @@
 
   /* the ✨ Motion switch next to 👁 Visuals */
   function btns() { document.querySelectorAll('.vis-bar').forEach(bar => { let b = bar.querySelector('.mo-btn'); if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'ghost small mo-btn'; b.title = 'Animate the charts when they are drawn (saved on this computer)'; b.addEventListener('click', () => { try { localStorage.setItem(KEY, on() ? 'off' : 'on'); } catch (e) {} btns(); try { sectionToast(on() ? '✨ Chart motion on' : 'Chart motion off', 'success'); } catch (e) {} }); const ly = bar.querySelector('.ly-btn'); ly ? ly.after(b) : bar.appendChild(b); }
-    const t = on() ? '✨ Motion: on' : '✨ Motion: off'; if (b.textContent !== t) b.textContent = t; b.classList.toggle('on', on()); }); }
+    const t = on() ? '✨ Motion: on' : '✨ Motion: off'; if (!(window.ORBIT_I18N_SAME ? ORBIT_I18N_SAME(b, t) : b.textContent === t)) b.textContent = t; b.classList.toggle('on', on()); }); }
   setInterval(btns, 1500); setTimeout(btns, 800);
   window.orbMotion = { anim, on, count: countUp, home: homeAnim };
 })();

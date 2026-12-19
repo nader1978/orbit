@@ -32,6 +32,14 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 569 — ORBIT in Arabic (right-to-left) and more languages
+- New 🌐 button on the top bar, the sign-in page and the phone app: English · العربية, plus Hindi, Bengali, French, Spanish, German, Italian, Portuguese, Turkish, Russian, Chinese, Japanese, Korean, Indonesian, Vietnamese, Thai and Hebrew.
+- Arabic is built in (js/i18n/ar.js, about 5,100 screen texts) and works on every device, phones included. The whole layout turns right-to-left: side panel on the right, phone menu slides in from the right.
+- The other languages use the translator built into Chrome / Edge on a computer (on-device — nothing leaves the PC; the language downloads once). It also fills any Arabic text not in the built-in list.
+- Only ORBIT's own screen text is translated — never your data (names, items, codes). js/i18n/ui-keys.js holds fingerprints of ORBIT's screen text for this check.
+- The choice is kept per browser; ?lang=ar in the address also sets it. Elements marked data-no-i18n are never touched.
+- Files: js/00i-i18n.js (new), js/i18n/ar.js (new), js/i18n/ui-keys.js (new); small fixes in js/33, 34, 51, 60, 61, 70 (text checks that understand translated labels) and js/85 (🌐 stays on the top bar).
+
 ## Build 568 — GitHub push fixed for sample products
 - Sample products keep their pictures inside the catalogue, so they are no longer sent to GitHub as separate picture files (this caused “Not found: img/data:image…” and stopped the push).
 - A product photo that cannot be found is skipped; the rest of the push goes through.

@@ -305,6 +305,7 @@ async function ms_acquire(interactive, pick) {
   const graph = { scopes: ['https://graph.microsoft.com/Sites.ReadWrite.All', 'https://graph.microsoft.com/User.Read'] };
   let res;
   if (!acct) { if (!interactive) return null; res = await app.loginPopup(pick ? { ...graph, prompt: 'select_account' } : graph); acct = res.account; try { app.setActiveAccount(acct); } catch (e) {} }
+  try { if (acct && acct.username) localStorage.setItem(MS_USER_KEY, acct.username); } catch (e) {}
   try { res = await app.acquireTokenSilent({ ...graph, account: acct }); }
   catch (e) { if (!interactive) throw e; res = await app.acquireTokenPopup(graph); }
   const site = getGlobalSiteUrl() || ms_cfg().siteUrl;
@@ -325,7 +326,7 @@ async function ms_signIn(interactive = true, pick) {
     return true;
   } catch (e) { window.ms_lastErr = String(e && (e.errorCode ? e.errorCode + ' — ' : '') + (e.errorMessage || e.message || e)).slice(0, 400); ms_status('✘ ' + (e.message || e), 'error'); return false; }
 }
-async function ms_signOut() { try { const app = await ms_init(); clearInterval(ms_timer); const a = app.getAllAccounts()[0]; clearGlobalSettings(); try { localStorage.removeItem(MS_SP_KEY); } catch (e) {} if (a) await app.logoutPopup({ account: a }); } catch (e) {} ms_status('Signed out.', 'warn'); try { applyGlobalSettingsToUI(); } catch (e) {} ms_showWho(); }
+async function ms_signOut() { try { localStorage.removeItem(MS_USER_KEY); } catch (e) {} try { const app = await ms_init(); clearInterval(ms_timer); const a = app.getAllAccounts()[0]; clearGlobalSettings(); try { localStorage.removeItem(MS_SP_KEY); } catch (e) {} if (a) await app.logoutPopup({ account: a }); } catch (e) {} ms_status('Signed out.', 'warn'); try { applyGlobalSettingsToUI(); } catch (e) {} ms_showWho(); }
 /* switch to another Microsoft username (and so another password): the old token is dropped and the Microsoft account picker opens */
 async function ms_switch() { try { clearGlobalSettings(); try { localStorage.removeItem(MS_SP_KEY); } catch (e) {} try { listsCache.clear(); } catch (e) {} } catch (e) {} return ms_signIn(true, true); }
 async function ms_showWho() { const el = document.querySelector('#msWho'); if (!el) return; try { if (!ms_configured() || location.protocol === 'file:') { el.textContent = ''; return; } const app = await ms_init(), a = app.getActiveAccount() || app.getAllAccounts()[0]; el.innerHTML = a ? '👤 Signed in as <b>' + String(a.username || '').replace(/</g, '&lt;') + '</b>' : 'Not signed in with Microsoft.'; } catch (e) { el.textContent = ''; } }
@@ -346,20 +347,45 @@ function orbEmailOf(name) { const v = String(name || '').trim(); if (!v) return 
 function orbMailJoin(...a) { const seen = new Set(), out = []; a.flat().join(';').split(/[;,\s]+/).forEach(x => { x = x.trim(); if (x && /@/.test(x) && !seen.has(x.toLowerCase())) { seen.add(x.toLowerCase()); out.push(x); } }); return out.join('; '); }
 function orbMailMinus(list, minus) { const M = new Set(String(minus || '').toLowerCase().split(/[;,\s]+/).filter(Boolean)); return String(list || '').split(/[;,\s]+/).filter(x => x && !M.has(x.toLowerCase())).join('; '); }
 function mailSend_list(t) { return String(t || '').split(/[;,\s]+/).map(x => x.trim()).filter(Boolean); }
+/* ---- e-mail & sign-in helpers (from NFPC ORBIT 878) ---- */
+const MS_USER_KEY = (typeof LS_BASE !== 'undefined' ? LS_BASE : 'app') + '_msuser';
+/* the Microsoft 365 account the user is signed in with — the mailbox every e-mail is sent from (Graph /me/sendMail uses it). The ACTIVE account first (after "Switch account" the old one can still be cached). */
+function ms_activeAcct(app) { try { return (app && (app.getActiveAccount() || app.getAllAccounts()[0])) || null; } catch (e) { return null; } }
+function ms_loginEmail() { try { const v = String(localStorage.getItem(MS_USER_KEY) || '').trim(); return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? v : ''; } catch (e) { return ''; } }
+/* "my e-mail": the Microsoft 365 login e-mail, else the e-mail in the user profile */
+function orbMyEmail() { return ms_loginEmail() || ((typeof currentUser !== 'undefined' && currentUser && currentUser.email) || ''); }
 async function mailSend_graphToken() {
-  const app = await ms_init(); let acct = app.getAllAccounts()[0];
+  const app = await ms_init(); let acct = ms_activeAcct(app);
   const req = { scopes: ['https://graph.microsoft.com/Mail.Send'] };
   if (!acct) { const r = await app.loginPopup({ scopes: ['https://graph.microsoft.com/Sites.ReadWrite.All', 'https://graph.microsoft.com/User.Read', 'https://graph.microsoft.com/Mail.Send'] }); acct = r.account; }
   try { return (await app.acquireTokenSilent({ ...req, account: acct })).accessToken; }
   catch (e) { return (await app.acquireTokenPopup({ ...req, account: acct })).accessToken; }   // asks once for the Mail.Send permission
 }
+/* photos are shrunk step by step (smaller size / lower JPEG quality) until the whole mail fits the ~3 MB the Graph sendMail call can carry */
+async function mailSend_fit(all, limit) {
+  const sz = a => a.reduce((s, x) => s + x.dataB64.length, 0); if (sz(all) <= limit) return all;
+  const isImg = x => /^image\/(jpe?g|png|webp|gif|bmp)/i.test(x.contentType || '') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(x.fileName || '');
+  if (!all.some(isImg) || typeof createImageBitmap !== 'function') return all;
+  const toBlob = x => { const bin = atob(x.dataB64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Blob([u], { type: x.contentType || 'image/jpeg' }); };
+  const enc = (bm, mx, q) => new Promise(res => { const k = Math.min(1, mx / Math.max(bm.width, bm.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bm.width * k)); c.height = Math.max(1, Math.round(bm.height * k)); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); c.toBlob(b => { if (!b) return res(null); const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.readAsDataURL(b); }, 'image/jpeg', q); });
+  const bms = new Map(); for (const x of all) if (isImg(x)) { try { bms.set(x, await createImageBitmap(toBlob(x))); } catch (e) { } }
+  let cur = all.map(x => x);
+  for (const [mx, q] of [[2400, .85], [1900, .8], [1600, .75], [1280, .7], [1024, .62], [800, .55], [640, .5], [480, .45]]) {
+    cur = []; for (const x of all) { const bm = bms.get(x); if (!bm) { cur.push(x); continue; } const d = await enc(bm, mx, q); cur.push(d && d.length < x.dataB64.length ? Object.assign({}, x, { dataB64: d, contentType: 'image/jpeg', fileName: String(x.fileName).replace(/\.(png|gif|webp|bmp|heic|heif)$/i, '.jpg') }) : x); }
+    if (sz(cur) <= limit) break; }
+  return cur;
+}
+/* what still does not fit goes in follow-up e-mails (the attachments part 2 of n …) */
+function mailSend_split(all, limit) { const parts = []; let cur = [], s = 0; all.forEach(x => { const n = x.dataB64.length; if (cur.length && s + n > limit) { parts.push(cur); cur = []; s = 0; } cur.push(x); s += n; }); if (cur.length) parts.push(cur); return parts; }
 async function mailSend_send(m) {   // m: { to, cc, subject, html, attachment:{fileName,dataB64}|null }
   const c = mailSend_cfg(), to = mailSend_list(m.to), cc = mailSend_list(m.cc), bcc = mailSend_list(m.bcc), bad = to.concat(cc, bcc).filter(x => !EMAIL_RX.test(x));
   if (!to.length) throw new Error('Enter at least one recipient in "To".');
   if (bad.length) throw new Error('Not a valid e-mail address: ' + bad.join(', '));
-  const ctype = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', att = m.attachment, more = (m.attachments || []).filter(x => x && x.dataB64), all = (att ? [{ fileName: att.fileName, dataB64: att.dataB64, contentType: ctype }] : []).concat(more.map(x => ({ fileName: x.fileName, dataB64: x.dataB64, contentType: x.contentType || 'application/octet-stream', cid: x.cid || '' }))), tot = all.reduce((a, x) => a + x.dataB64.length, 0);
+  let ctype = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', att = m.attachment, more = (m.attachments || []).filter(x => x && x.dataB64), all = (att ? [{ fileName: att.fileName, dataB64: att.dataB64, contentType: ctype }] : []).concat(more.map(x => ({ fileName: x.fileName, dataB64: x.dataB64, contentType: x.contentType || 'application/octet-stream', cid: x.cid || '' }))), tot = all.reduce((a, x) => a + x.dataB64.length, 0);
+  try { all = await mailSend_fit(all, 3300000); tot = all.reduce((a, x) => a + x.dataB64.length, 0); } catch (e) { }   /* photos shrunk until the mail fits */
   if (c.method === 'graph') {
     if (!ms_configured()) throw new Error('Microsoft sign-in is not set up (Settings → Microsoft sign-in). Use "Create Outlook draft" instead, or ask the admin.');
+    if (tot > 3300000 && all.length > 1 && !m._part) { const P = mailSend_split(all, 3300000); if (P.every(q => q.reduce((a, x) => a + x.dataB64.length, 0) <= 3300000)) { for (let i = 0; i < P.length; i++) await mailSend_send(Object.assign({}, m, { attachment: null, attachments: P[i], _part: 1, subject: i ? m.subject + ' — attachments part ' + (i + 1) + ' of ' + P.length : m.subject, html: i ? '<p style="font-family:Segoe UI,Arial,sans-serif;font-size:13px">Attachments part ' + (i + 1) + ' of ' + P.length + ' of the e-mail “' + String(m.subject).replace(/</g, '&lt;') + '”.</p>' : m.html })); return 'sent through your Microsoft 365 mailbox in ' + P.length + ' e-mails (the photos were too big for one) — copies are in Sent Items'; } }
     if (tot > 3300000) throw new Error(more.length ? 'The attachments are too large for Microsoft Graph (about 3 MB in total). Attach fewer photos.' : 'The Excel attachment is too large for Microsoft Graph (about 3 MB). Untick "Attach the full list" or use a filter.');
     const token = await mailSend_graphToken();
     const rcpt = a => a.map(x => ({ emailAddress: { address: x } }));

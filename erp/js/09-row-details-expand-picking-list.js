@@ -175,7 +175,7 @@
   const ok = t => t && !SKIP.has(t.id) && !t.closest('.pl-card, #view-fdplan, #view-fdplan-upload, #view-fddemand, #view-demandplan, #dmpDrill, #view-roster, #view-brkplan, #view-locsign, #view-att, #view-otrules, #view-foc, #view-mgt, #view-mgw, #view-wh3d, #rsBox') && !t.classList.contains('map-table') && !t.classList.contains('pd-g') && !t.closest('#tblExpandOverlay,[id$="Modal"],#gdModal,.modal');
   let tbl = null, sel = [], colSel = {}, colOpts = {}, gOpts = new Set();
   const rowsOf = () => Array.from(tbl.tBodies).flatMap(b => Array.from(b.rows));
-  const cellText = c => String(c.textContent || '').replace(/\s+/g, ' ').trim();
+  const cellText = c => window.orbCellText ? orbCellText(c) : String(c.textContent || '').replace(/\s+/g, ' ').trim();
   const nxOf = hr => new Set(hr ? Array.from(hr.cells).map((c, i) => c.dataset && c.dataset.noexport ? i : -1).filter(i => i >= 0) : []);
   function apply() {
     const colIdx = $('teCol').value === '' ? -1 : parseInt($('teCol').value, 10), set = sel.map(v => v.toLowerCase());
@@ -513,16 +513,38 @@ function wMail_data() {
   const f = wFefo_getFilterSummary();
   return { title: 'FEFO Batch Allocation', sheet: 'FEFO Allocation', headers: d.headers, rows: d.rows, totalRow: false, note: `${d.rows.length} row(s)` + (f ? ' · Filter: ' + f : '') + loc };
 }
-function wMail_html(d, maxRows) {
-  if (d.html && d.raw) return d.html;
-  if (d.html) return `<div style="font-family:Segoe UI,Arial,sans-serif;"><h3 style="margin:0 0 4px;">${escapeHtml(d.title)}</h3><div style="color:#64748b;font-size:12px;margin-bottom:8px;">${escapeHtml(d.note)} · ${new Date().toLocaleString()}</div>${d.html}</div>`;
-  const th = 'border:1px solid #cbd5e1;padding:4px 8px;background:#f1f5f9;text-align:left;font-size:12px;', td = 'border:1px solid #e2e8f0;padding:4px 8px;font-size:12px;';
+window.orbCellText = c => { let t; try { t = c.offsetParent !== null && c.innerText != null ? c.innerText : c.textContent; } catch (e) { t = c.textContent; } return String(t || '').replace(/\s+/g, ' ').trim(); };
+/* ---- the one professional e-mail layout used by every "share by email" (tables, expanded lists, pages without their own design) ---- */
+/* the company name in the e-mail header — from 🎨 branding (Settings), else ORBIT */
+function orbMailBrand() { try { const b = typeof brandGet === 'function' ? brandGet() : null, n = b && b.co && String(b.co.name || '').trim(); return n ? n + ' · ORBIT' : 'ORBIT'; } catch (e) { return 'ORBIT'; } }
+function orbMailShell(o) {
+  const F = 'font-family:Segoe UI,Calibri,Arial,sans-serif;', E = escapeHtml, when = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const chips = (o.chips || []).filter(Boolean).map(c => `<span style="display:inline-block;margin:0 6px 6px 0;padding:3px 10px;border:1px solid #cfe3ee;background:#f0f9ff;color:#0c4a6e;border-radius:12px;font-size:11.5px;${F}">${E(c)}</span>`).join('');
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#eef2f7;"><tr><td align="center" style="padding:18px 10px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:${o.width || 980}px;width:100%;border-collapse:collapse;background:#ffffff;border:1px solid #dbe3ec;">` +
+    `<tr><td bgcolor="#0f2a47" style="background:#0f2a47;background-image:linear-gradient(120deg,#0f2a47,#0e7490);padding:22px 26px;${F}"><div style="font-size:11px;letter-spacing:1.6px;color:#7dd3fc;font-weight:600;">${E(orbMailBrand())}${o.area ? ' · ' + E(String(o.area).toUpperCase()) : ''}</div><div style="font-size:22px;font-weight:700;color:#ffffff;margin-top:5px;line-height:1.25;">${E(o.title)}</div>${o.sub ? `<div style="font-size:12.5px;color:#cbd5e1;margin-top:5px;">${E(o.sub)}</div>` : ''}</td></tr>` +
+    `<tr><td height="3" style="height:3px;line-height:3px;font-size:0;background:#0e7490;">&nbsp;</td></tr>` +
+    (o.msg ? `<tr><td style="padding:16px 26px 0;${F}"><div style="border-left:4px solid #0e7490;background:#f0f9ff;padding:10px 14px;font-size:13px;color:#0f172a;line-height:1.5;white-space:pre-wrap;">${E(o.msg)}</div></td></tr>` : '') +
+    (chips ? `<tr><td style="padding:16px 26px 0;${F}">${chips}</td></tr>` : '') +
+    `<tr><td style="padding:12px 26px 22px;${F}">${o.inner}</td></tr>` +
+    `<tr><td bgcolor="#f8fafc" style="background:#f8fafc;border-top:1px solid #e2e8f0;padding:13px 26px;${F}font-size:11px;color:#64748b;line-height:1.5;">${o.foot ? E(o.foot) + '<br>' : ''}Prepared by ORBIT · ${E(when)}. Figures reflect the data shown on screen at that moment.</td></tr></table></td></tr></table>`;
+}
+function orbMailTbl(headers, rows, o) {
+  o = o || {}; const F = 'font-family:Segoe UI,Calibri,Arial,sans-serif;', maxRows = o.maxRows || 300, nc = headers.length, wide = nc > 14, mid = nc > 8, fs = wide ? 10.5 : mid ? 11.5 : 12.5, pad = wide ? '4px 5px' : mid ? '6px 8px' : '8px 11px';
+  const isN = v => typeof v === 'number' || (typeof v === 'string' && /^-?[\d,]+(\.\d+)?%?$/.test(v.trim()) && v.trim() !== '');
   const fmt = v => typeof v === 'number' ? v.toLocaleString(undefined, { maximumFractionDigits: 6 }) : escapeHtml(String(v ?? ''));
-  const body = d.rows.slice(0, maxRows), cut = d.rows.length - body.length;
-  return `<div style="font-family:Segoe UI,Arial,sans-serif;"><h3 style="margin:0 0 4px;">${escapeHtml(d.title)}</h3><div style="color:#64748b;font-size:12px;margin-bottom:8px;">${escapeHtml(d.note)} · ${new Date().toLocaleString()}</div>` +
-    `<table style="border-collapse:collapse;"><tr>${d.headers.map(h => `<th style="${th}">${escapeHtml(h)}</th>`).join('')}</tr>` +
-    body.map((r, i) => `<tr${d.totalRow && i === d.rows.length - 1 ? ' style="font-weight:700;background:#f8fafc;"' : ''}>${r.map(v => `<td style="${td}${typeof v === 'number' ? 'text-align:right;' : ''}">${fmt(v)}</td>`).join('')}</tr>`).join('') + '</table>' +
-    (cut > 0 ? `<div style="color:#b45309;font-size:12px;margin-top:6px;">… ${cut} more row(s) not shown in the email body${$('wMailAttach').checked ? ' — see the attached Excel file.' : '.'}</div>` : '') + '</div>';
+  const body = rows.slice(0, maxRows), cut = rows.length - body.length;
+  const numCol = headers.map((h, ci) => { const vs = body.map(r => r[ci]).filter(v => v !== '' && v != null); return vs.length > 0 && vs.filter(isN).length / vs.length > .8; });
+  const th = c => `padding:${pad};background:#0f2a47;color:#ffffff;font-size:${wide ? 9.5 : 10.5}px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;border:1px solid #1e3a5f;vertical-align:bottom;text-align:${numCol[c] ? 'right' : 'left'};`;
+  const trs = body.map((r, i) => { const tot = o.totalRow && i === rows.length - 1, bg = tot ? '#e2e8f0' : (i % 2 ? '#f8fafc' : '#ffffff'); return `<tr>${r.map((v, ci) => `<td style="padding:${pad};font-size:${fs}px;color:#0f172a;background:${bg};border-bottom:1px solid #e5eaf1;${tot ? 'font-weight:700;border-top:2px solid #0f2a47;' : ''}${numCol[ci] ? 'text-align:right;' : ''}${wide ? 'white-space:nowrap;' : ''}">${fmt(v)}</td>`).join('')}</tr>`; }).join('');
+  return { cut, shown: body.length, wide, mid, html: `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;${F}"><thead><tr>${headers.map((h, ci) => `<th style="${th(ci)}">${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${trs}</tbody></table>` +
+    (cut > 0 ? `<div style="margin-top:12px;padding:9px 12px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:12px;${F}">+ ${cut.toLocaleString()} more row(s) not shown here${o.att ? ' — they are in the attached Excel file.' : '.'}</div>` : '') };
+}
+function wMail_html(d, maxRows, msg) {
+  if (d.html && d.raw) return (msg ? `<p style="font-family:Segoe UI,Arial,sans-serif;white-space:pre-wrap;">${escapeHtml(msg)}</p>` : '') + d.html;
+  const att = (typeof $ === 'function' && $('wMailAttach') && $('wMailAttach').checked);
+  if (d.html) return orbMailShell({ title: d.title, sub: d.note, msg, inner: d.html, width: 1000 });
+  const T = orbMailTbl(d.headers, d.rows, { maxRows, totalRow: d.totalRow, att });
+  return orbMailShell({ title: d.title, sub: d.note, msg, inner: T.html, chips: [d.rows.length.toLocaleString() + ' row(s)' + (T.cut > 0 ? ' · first ' + T.shown.toLocaleString() + ' shown' : ''), d.sheet && d.sheet !== d.title && d.sheet !== 'List' ? d.sheet : ''], width: T.wide ? 1200 : T.mid ? 1000 : 860 });
 }
 function wMail_set(m, t) { const el = $('wMailStatus'); el.className = 'status-msg ' + t; el.textContent = m; }
 function wMail_open(src) {
@@ -547,7 +569,7 @@ function wMail_open(src) {
       <div class="btn-row" style="margin-top:10px;"><button id="wMailSend" class="success" type="button">🚀 Send now</button><button id="wMailDraft" class="secondary" type="button">📨 Create Outlook draft (.eml)</button><button id="wMailCopy" class="ghost small" type="button">📋 Copy table</button></div></div>`;
     document.body.appendChild(m);
     m.addEventListener('click', e => { if (e.target === m || e.target.id === 'wMailClose') m.style.display = 'none'; });
-    const bundle = () => { const d = wMail_data(), html = wMail_html(d, Number($('wMailRows').value) || 300), msg = $('wMailMsg').value.trim(); return { d, html: msg ? `<p style="font-family:Segoe UI,Arial,sans-serif;white-space:pre-wrap;">${escapeHtml(msg)}</p>` + html : html }; };
+    const bundle = () => { const d = wMail_data(), msg = $('wMailMsg').value.trim(); return { d, html: wMail_html(d, Number($('wMailRows').value) || 300, msg) }; };
     $('wMailDraft').addEventListener('click', async () => {
       try {
         const to = $('wMailTo').value.trim(); if (!to) { wMail_set('⚠ Enter at least one recipient in "To".', 'warn'); return; }

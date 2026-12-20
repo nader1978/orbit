@@ -167,36 +167,100 @@
   /* ---------------- write a new e-mail ---------------- */
   const MAXATT = 3 * 1024 * 1024;
   function compose(pre) {
-    pre = pre || {}; const old = Q('#ibNew'); if (old) old.remove();
+    pre = pre || {}; const old = Q('#ibNew'); if (old) old.remove(); cssNew();
     const me = (() => { try { return (typeof orbMyEmail === 'function' && orbMyEmail()) || ''; } catch (e) { return ''; } })();
-    const opts = (() => { try { return ((typeof users !== 'undefined' && users.list) || []).filter(u => u.email && /@/.test(u.email)).map(u => `<option value="${esc(u.email)}">${esc(u.displayName || u.username || '')}</option>`).join(''); } catch (e) { return ''; } })();
+    const meName = (() => { try { return (currentUser && (currentUser.displayName || currentUser.username)) || ''; } catch (e) { return ''; } })();
+    const book = (() => { try { return ((typeof users !== 'undefined' && users.list) || []).filter(u => u.email && /@/.test(u.email)).map(u => ({ e: String(u.email).trim(), n: String(u.displayName || u.username || '').trim() })); } catch (e) { return []; } })();
+    const opts = book.map(u => `<option value="${esc(u.e)}">${esc(u.n)}</option>`).join('');
     const m = document.createElement('div'); m.id = 'ibNew'; m.dataset.modal = '1'; m.dataset.nohc = '1'; m.dataset.noct = '1'; m.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:2147483600;display:flex;align-items:center;justify-content:center;padding:16px';
-    const inp = 'width:100%;box-sizing:border-box;border:1px solid var(--border,#cbd5e1);border-radius:8px;padding:7px 9px;font:inherit;background:var(--card,#fff);color:inherit;margin:0';
-    m.innerHTML = `<div class="ib-card" data-nohc data-noct style="background:var(--card,#fff);color:var(--text,#0f172a);border-radius:14px;width:min(720px,100%);max-height:94vh;overflow:auto;padding:16px 20px;font-size:13px"><div style="display:flex;align-items:center;margin-bottom:8px"><b style="flex:1;font-size:16px">✉ New e-mail</b><button type="button" class="ghost small" data-n="x">✖ Close</button></div>
-      <div class="ib-s" style="margin-bottom:6px">From <b>${esc(me || 'your Microsoft 365 account')}</b> — it also appears in your Outlook Sent Items.</div>
+    const ini = (meName || me || '?').trim().charAt(0).toUpperCase();
+    m.innerHTML = `<div class="ib-card in-card"><div class="in-h0"><b>${pre.subject && /^re:/i.test(pre.subject) ? '↩ Reply' : '✉ New e-mail'}</b><button type="button" class="ghost small" data-n="x">✖ Close</button></div>
+      <div class="in-from"><div class="in-av">${esc(ini)}</div><div><div class="in-lb">From</div><b>${esc(meName || 'Me')}</b> <span>&lt;${esc(me || 'your Microsoft 365 account')}&gt;</span></div><div class="in-tag">📤 saved in your Outlook Sent Items</div></div>
       <datalist id="ibDl">${opts}</datalist>
-      <label class="ib-s">To <span style="font-weight:400">(separate with ; — names of ORBIT users are found automatically)</span></label><input type="text" id="inTo" list="ibDl" style="${inp}" value="${esc(pre.to || '')}">
-      <label class="ib-s" style="display:block;margin-top:8px">Cc</label><input type="text" id="inCc" list="ibDl" style="${inp}" value="${esc(pre.cc || '')}">
-      <label class="ib-s" style="display:block;margin-top:8px">Subject</label><input type="text" id="inSb" style="${inp}" value="${esc(pre.subject || '')}">
-      <label class="ib-s" style="display:block;margin-top:8px">Message</label><textarea id="inBd" rows="10" style="${inp}">${esc(pre.body || '')}</textarea>
-      <label class="ib-s" style="display:block;margin-top:8px">Attachments <span style="font-weight:400">(up to 3 MB in total)</span></label><input type="file" id="inFl" multiple style="${inp}">
-      <div id="inSt" style="margin:8px 0;min-height:18px;font-size:12.5px"></div>
-      <div style="display:flex;gap:8px"><button type="button" class="success" data-n="send">✉ Send</button><button type="button" class="ghost" data-n="x">Cancel</button></div></div>`;
+      <div class="in-row"><span class="in-k">To</span><div class="in-chips" data-f="to"><input type="text" id="inToI" list="ibDl" autocomplete="off" placeholder="Name or e-mail — press Enter"></div><button type="button" class="in-cc" data-n="cc"${pre.cc ? ' hidden' : ''}>+ Cc</button></div>
+      <div class="in-row" id="inCcRow"${pre.cc ? '' : ' hidden'}><span class="in-k">Cc</span><div class="in-chips" data-f="cc"><input type="text" id="inCcI" list="ibDl" autocomplete="off" placeholder="Name or e-mail"></div></div>
+      <input type="text" id="inSb" class="in-sb" placeholder="Subject" value="${esc(pre.subject || '')}">
+      <textarea id="inBd" class="in-bd" placeholder="Write your message…">${esc(pre.body || '')}</textarea>
+      <div class="in-drop" id="inDrop"><input type="file" id="inFl" multiple hidden><span class="in-di">📎</span><div><b>Attach files</b> — drop them here or <u>browse</u><div class="in-lb" id="inMeter">Up to 3 MB in total</div></div></div>
+      <div class="in-files" id="inFiles"></div>
+      <div class="in-ft"><button type="button" class="success in-send" data-n="send">✉ Send</button><button type="button" class="ghost" data-n="x">Cancel</button><div id="inSt" class="in-st"></div><span class="in-lb in-hk">Ctrl + Enter to send</span></div></div>`;
     document.body.appendChild(m); const q = i => m.querySelector(i), say = (t, bad) => { q('#inSt').innerHTML = t ? `<span style="color:${bad ? '#dc2626' : '#16a34a'}">${t}</span>` : ''; };
-    const addrs = v => { const out = [], bad = []; String(v || '').split(/[;,]+/).map(x => x.trim()).filter(Boolean).forEach(t => { const a = typeof orbEmailOf === 'function' ? orbEmailOf(t) : (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t) ? t : ''); if (a) out.push(a); else bad.push(t); }); return { out: [...new Set(out)], bad }; };
+    const okA = t => typeof orbEmailOf === 'function' ? orbEmailOf(t) : (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t) ? t : '');
+    const nameOfA = a => { const u = book.find(x => lc(x.e) === lc(a)); return u && u.n ? u.n : ''; };
+    /* ---- recipient chips ---- */
+    const R = { to: [], cc: [] };
+    function chips(f) { const box = q(`.in-chips[data-f=${f}]`), inp = box.querySelector('input'); box.querySelectorAll('.in-chip').forEach(c => c.remove());
+      R[f].forEach((r, i) => { const c = document.createElement('span'); c.className = 'in-chip' + (r.a ? '' : ' bad'); c.title = r.a || 'No e-mail address found for “' + r.t + '”'; c.innerHTML = `<i>${esc((r.n || r.a || r.t).charAt(0).toUpperCase())}</i>${esc(r.n || r.a || r.t)}<button type="button" data-rm="${f}:${i}" title="Remove">✕</button>`; box.insertBefore(c, inp); }); }
+    function add(f, v) { String(v || '').split(/[;,\n]+/).map(x => x.trim()).filter(Boolean).forEach(t => { const a = okA(t); if (a && R[f].some(r => lc(r.a) === lc(a))) return; R[f].push({ t, a, n: a ? nameOfA(a) : '' }); }); chips(f); }
+    ['to', 'cc'].forEach(f => { const box = q(`.in-chips[data-f=${f}]`), inp = box.querySelector('input');
+      inp.addEventListener('keydown', e => { if ((e.key === 'Enter' && !e.ctrlKey && !e.metaKey) || e.key === ';' || e.key === ',' || e.key === 'Tab' && inp.value.trim()) { if (inp.value.trim()) { e.preventDefault(); add(f, inp.value); inp.value = ''; } else if (e.key === 'Enter') e.preventDefault(); }
+        else if (e.key === 'Backspace' && !inp.value && R[f].length) { R[f].pop(); chips(f); } });
+      inp.addEventListener('change', () => { if (inp.value.includes('@')) { add(f, inp.value); inp.value = ''; } });
+      inp.addEventListener('blur', () => { if (inp.value.trim()) { add(f, inp.value); inp.value = ''; } });
+      inp.addEventListener('paste', e => { const t = (e.clipboardData || window.clipboardData).getData('text'); if (/[;,\n]/.test(t)) { e.preventDefault(); add(f, t); } });
+      box.addEventListener('click', e => { if (!e.target.closest('button')) inp.focus(); }); });
+    add('to', pre.to); add('cc', pre.cc);
+    /* ---- attachments ---- */
+    let FL = []; const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+    const ico = f => /image\//.test(f.type) ? '🖼' : /pdf/.test(f.type) ? '📕' : /sheet|excel|csv/.test(f.type + f.name) ? '📊' : /word|document/.test(f.type) ? '📝' : '📄';
+    function files() { const tot = FL.reduce((a, f) => a + f.size, 0), pct = Math.min(100, Math.round(tot / MAXATT * 100));
+      q('#inFiles').innerHTML = FL.map((f, i) => `<span class="in-file"><b>${ico(f)}</b>${esc(f.name)} <em>${kb(f.size)}</em><button type="button" data-rf="${i}" title="Remove">✕</button></span>`).join('');
+      q('#inMeter').innerHTML = FL.length ? `<span class="in-bar"><span style="width:${pct}%;background:${tot > MAXATT ? '#dc2626' : '#16a34a'}"></span></span> ${kb(tot)} of 3 MB${tot > MAXATT ? ' — too large' : ''}` : 'Up to 3 MB in total'; }
+    const addF = list => { [...(list || [])].forEach(f => { if (!FL.some(x => x.name === f.name && x.size === f.size)) FL.push(f); }); files(); };
+    const dz = q('#inDrop'); dz.addEventListener('click', () => q('#inFl').click()); q('#inFl').addEventListener('change', e => { addF(e.target.files); e.target.value = ''; });
+    ['dragenter', 'dragover'].forEach(k => m.addEventListener(k, e => { e.preventDefault(); dz.classList.add('on'); })); ['dragleave', 'drop'].forEach(k => m.addEventListener(k, e => { e.preventDefault(); if (k === 'drop' || e.target === m) dz.classList.remove('on'); }));
+    m.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files.length) addF(e.dataTransfer.files); });
     const send = async () => {
-      const to = addrs(q('#inTo').value), cc = addrs(q('#inCc').value), sb = q('#inSb').value.trim(), bd = q('#inBd').value;
-      if (to.bad.length || cc.bad.length) return say('No e-mail address found for: ' + esc(to.bad.concat(cc.bad).join(', ')), true); if (!to.out.length) return say('Enter at least one recipient.', true); if (!sb && !bd.trim()) return say('Write a subject or a message.', true);
-      const files = [...q('#inFl').files]; if (files.reduce((a, f) => a + f.size, 0) > MAXATT) return say('The attachments are over 3 MB — send fewer / smaller files.', true);
+      ['to', 'cc'].forEach(f => { const i = q(`.in-chips[data-f=${f}] input`); if (i.value.trim()) { add(f, i.value); i.value = ''; } });
+      const bad = R.to.concat(R.cc).filter(r => !r.a).map(r => r.t), to = { out: [...new Set(R.to.filter(r => r.a).map(r => r.a))] }, cc = { out: [...new Set(R.cc.filter(r => r.a).map(r => r.a))] }, sb = q('#inSb').value.trim(), bd = q('#inBd').value;
+      if (bad.length) return say('No e-mail address found for: ' + esc(bad.join(', ')) + ' — remove the red chip(s).', true); if (!to.out.length) return say('Add at least one recipient in “To”.', true); if (!sb && !bd.trim()) return say('Write a subject or a message.', true);
+      if (FL.reduce((a, f) => a + f.size, 0) > MAXATT) return say('The attachments are over 3 MB — remove some files.', true);
       const btn = q('[data-n=send]'); btn.disabled = true; say('⏳ Sending…');
-      try { const att = []; for (const f of files) att.push({ '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: f.type || 'application/octet-stream', contentBytes: await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => no(fr.error); fr.readAsDataURL(f); }) });
+      try { const att = []; for (const f of FL) att.push({ '@odata.type': '#microsoft.graph.fileAttachment', name: f.name, contentType: f.type || 'application/octet-stream', contentBytes: await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => no(fr.error); fr.readAsDataURL(f); }) });
         const tok = await mailSend_graphToken(), body = { message: { subject: sb || '(no subject)', body: { contentType: 'Text', content: bd }, toRecipients: to.out.map(a => ({ emailAddress: { address: a } })), ccRecipients: cc.out.map(a => ({ emailAddress: { address: a } })) }, saveToSentItems: true }; if (att.length) body.message.attachments = att;
         const r = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         if (!r.ok) { let t = ''; try { t = (await r.json()).error.message; } catch (e) { } throw new Error('Microsoft Graph said HTTP ' + r.status + (t ? ': ' + t : '') + (r.status === 403 ? ' — the Mail.Send permission is missing.' : '')); }
-        try { addActivity('email', 'E-mail → ' + to.out.join('; ') + ' · ' + (sb || '(no subject)')); } catch (e) { } say('✔ Sent to ' + esc(to.out.join(', '))); S.sentLoaded = false; setTimeout(() => { m.remove(); toast('✔ E-mail sent', 'ok'); if (S.tab === 'sent') refresh(true); }, 900); }
+        try { addActivity('email', 'E-mail → ' + to.out.join('; ') + ' · ' + (sb || '(no subject)')); } catch (e) { } say('✔ Sent to ' + esc(to.out.join(', '))); S.sentLoaded = false; setTimeout(() => { m.remove(); toast('✔ E-mail sent', 'ok'); if (S.mode === 'sent') refresh(true); }, 900); }
       catch (e) { btn.disabled = false; say('✘ ' + esc(e.message), true); } };
-    m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-n="x"]')) return m.remove(); if (e.target.closest('[data-n="send"]')) send(); });
-    m.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } if (e.key === 'Escape') m.remove(); }); q(pre.to ? '#inSb' : '#inTo').focus();
+    m.addEventListener('click', e => {
+      if (e.target === m || e.target.closest('[data-n="x"]')) return m.remove();
+      const rm = e.target.closest('[data-rm]'); if (rm) { const [f, i] = rm.dataset.rm.split(':'); R[f].splice(+i, 1); chips(f); return; }
+      const rf = e.target.closest('[data-rf]'); if (rf) { e.stopPropagation(); FL.splice(+rf.dataset.rf, 1); files(); return; }
+      if (e.target.closest('[data-n="cc"]')) { q('#inCcRow').hidden = false; e.target.closest('[data-n="cc"]').hidden = true; q('#inCcI').focus(); return; }
+      if (e.target.closest('[data-n="send"]')) send(); });
+    m.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } if (e.key === 'Escape') m.remove(); });
+    if (window.ORBSW && ORBSW.scan) ORBSW.scan(); setTimeout(() => (R.to.length ? q('#inSb') : q('#inToI')).focus(), 50);
+  }
+  function cssNew() {
+    if (Q('#inCss')) return; const s = document.createElement('style'); s.id = 'inCss'; s.textContent = `
+#ibNew .in-card{background:var(--card,#fff);color:var(--text,#0f172a);border-radius:16px;width:min(760px,100%);font-size:13.5px}
+#ibNew .sw-body{display:flex;flex-direction:column;gap:10px;padding:16px 20px 0!important}
+#ibNew .in-from{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:linear-gradient(120deg,rgba(14,165,233,.09),rgba(99,102,241,.07));border:1px solid rgba(14,165,233,.22)}
+#ibNew .in-from span{color:#64748b}#ibNew .in-av{width:36px;height:36px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;background:linear-gradient(135deg,#0ea5e9,#6366f1)}
+#ibNew .in-tag{margin-left:auto;font-size:11.5px;color:#0369a1;background:rgba(255,255,255,.7);border-radius:999px;padding:3px 10px;white-space:nowrap}
+#ibNew .in-lb{font-size:11px;color:#64748b;font-weight:600;letter-spacing:.2px}
+#ibNew .in-row{display:flex;align-items:flex-start;gap:10px;border-bottom:1px solid var(--border,#e2e8f0);padding:4px 0 6px}
+#ibNew .in-k{width:30px;flex:none;font-weight:700;color:#475569;padding-top:8px}
+#ibNew .in-chips{flex:1;display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:36px;cursor:text}
+#ibNew .in-chips input{flex:1;min-width:180px;border:0!important;outline:0;background:transparent!important;padding:6px 2px!important;margin:0!important;font:inherit;color:inherit;box-shadow:none!important}
+#ibNew .in-chip{display:inline-flex;align-items:center;gap:6px;background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;border-radius:999px;padding:3px 4px 3px 4px;font-weight:600;font-size:12.5px;max-width:100%}
+#ibNew .in-chip i{font-style:normal;width:20px;height:20px;border-radius:50%;background:#6366f1;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px}
+#ibNew .in-chip.bad{background:#fef2f2;color:#b91c1c;border-color:#fecaca}#ibNew .in-chip.bad i{background:#dc2626}
+#ibNew .in-chip button,#ibNew .in-file button{all:unset;cursor:pointer;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;color:inherit;opacity:.7}#ibNew .in-chip button:hover,#ibNew .in-file button:hover{background:rgba(0,0,0,.1);opacity:1}
+#ibNew .in-cc{all:unset;cursor:pointer;color:#4f46e5;font-weight:700;font-size:12.5px;padding:8px 6px}
+#ibNew .in-sb{border:0!important;border-bottom:1px solid var(--border,#e2e8f0)!important;border-radius:0!important;padding:10px 2px!important;margin:0!important;font:600 17px/1.3 "Segoe UI",system-ui,sans-serif!important;background:transparent!important;color:inherit;outline:0;box-shadow:none!important}
+#ibNew .in-sb:focus{border-bottom-color:#6366f1!important}
+#ibNew .in-bd{flex:1;min-height:180px;resize:vertical;border:1px solid var(--border,#e2e8f0)!important;border-radius:12px!important;padding:12px 14px!important;margin:0!important;font:14px/1.55 "Segoe UI",system-ui,sans-serif!important;background:var(--card,#fff)!important;color:inherit;outline:0}
+#ibNew .in-bd:focus,#ibNew .in-row:focus-within{border-color:#818cf8!important;box-shadow:0 0 0 3px rgba(99,102,241,.12)!important}#ibNew .in-row:focus-within{box-shadow:none!important}
+#ibNew .in-drop{display:flex;align-items:center;gap:12px;border:2px dashed #cbd5e1;border-radius:12px;padding:10px 14px;cursor:pointer;color:#475569;transition:.15s}
+#ibNew .in-drop:hover,#ibNew .in-drop.on{border-color:#6366f1;background:rgba(99,102,241,.06);color:#3730a3}#ibNew .in-di{font-size:22px}
+#ibNew .in-bar{display:inline-block;width:120px;height:6px;border-radius:999px;background:#e2e8f0;vertical-align:middle;overflow:hidden;margin-right:6px}#ibNew .in-bar span{display:block;height:100%;border-radius:999px}
+#ibNew .in-files{display:flex;flex-wrap:wrap;gap:6px}#ibNew .in-files:empty{display:none}
+#ibNew .in-file{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border,#e2e8f0);background:var(--gray-50,#f8fafc);border-radius:10px;padding:5px 6px 5px 9px;font-size:12.5px;max-width:100%}#ibNew .in-file em{font-style:normal;color:#64748b;font-size:11.5px}
+#ibNew .in-ft{position:sticky;bottom:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:4px -20px 0;padding:12px 20px;background:var(--card,#fff);border-top:1px solid var(--border,#e2e8f0)}
+#ibNew .in-send{padding:9px 22px!important;font-size:14px!important;border-radius:10px!important}#ibNew .in-st{flex:1;min-width:120px;font-size:12.5px}#ibNew .in-hk{margin-left:auto}
+@media (max-width:600px){#ibNew .in-tag,#ibNew .in-hk{display:none}}
+html.dark #ibNew .in-chip,body.dark-mode #ibNew .in-chip{background:#312e81;color:#e0e7ff;border-color:#4338ca}`; document.head.appendChild(s);
   }
   function setup() {
     const old = Q('#ibSetup'); if (old) old.remove(); const m = document.createElement('div'); m.id = 'ibSetup'; m.dataset.modal = '1'; m.dataset.nohc = '1'; m.dataset.noct = '1'; m.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:2147483600;display:flex;align-items:center;justify-content:center;padding:16px';

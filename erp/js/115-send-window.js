@@ -14,6 +14,7 @@
   const W = {
     wMailModal: { card: ':scope > .card', head: ':scope > .card-header', titleEl: '#wMailTitle', close: '#wMailClose', icon: '✉', sub: 'Send what is on screen — the table, the Excel file and your message', accent: '#38bdf8', w: 680, h: 640 },
     waShare: { card: ':scope > .wa-c', head: ':scope > .wa-h', close: '[data-wa=x]', icon: '💬', sub: 'Send the report from your own WhatsApp number', accent: '#22c55e', w: 820, h: 720 },
+    ibNew: { card: ':scope > .in-card', head: ':scope > .in-h0', close: '[data-n=x]', icon: '✉', sub: 'Sent from your own Microsoft 365 mailbox', accent: '#818cf8', w: 780, h: 720 },
     ibPop: { card: ':scope > .ib-pc', head: ':scope > .ib-p0', close: '[data-pop=x]', icon: '📨', sub: 'Read and reply — opened from the Inbox', accent: '#0ea5e9', w: 860, h: 680 },
     waReg: { card: ':scope > .wa-c', head: ':scope > .wa-h', close: '[data-r=x]', icon: '⚙', sub: 'Your number for automatic sending — kept on this device only', accent: '#22c55e', w: 660, h: 640 }
   };

@@ -32,6 +32,11 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 574 — New e-mail window redesigned
+- ✉ New e-mail (Inbox) opens in the sending-window frame: title bar, move, resize, minimise / maximise / close.
+- From card with your initial; To / Cc as address chips (Enter, ; or , adds one; ORBIT user names become their e-mail; wrong addresses show red); Cc hidden until “+ Cc”.
+- Large subject line, roomy message box, drag-and-drop attachments with file chips, sizes and a 3 MB meter; footer with Send / Cancel, status and “Ctrl + Enter to send”.
+
 ## Build 573 — Inbox & Sent box like NFPC ORBIT
 - Side menu: 🔗 Integration › Outlook › 📥 Inbox (with the unread count) and 📤 Sent box (its own page).
 - Toolbar: ✉ New e-mail · All / WhatsApp / E-mail · search · ✔ Mark all read · all numbers (admin) · 📅 period (Today / Last 7 days / Last 30 days max) · 📬 mailbox (My mailbox or a shared mailbox you have access to — Microsoft asks once for Mail.Read.Shared) · 🔄 Refresh.

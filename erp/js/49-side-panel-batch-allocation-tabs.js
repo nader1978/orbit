@@ -36,7 +36,7 @@ const NAV_BIZ = [['all', 'All modules', '🧩'], ['mfg', 'Manufacturing', '🏭'
 const NAV_DEPTS = (() => { const S = (name, items, biz) => ({ name, items, biz: biz || '*' }), G = (name, subs, items) => ({ name, items: items || [], subs: subs || [], collapsed: true });
   const STOCK = 'mfg con trd food vend print nfpc', MAKE = 'mfg food print nfpc', VEH = 'mfg con trd food vend nfpc';
   return { v: 1, dept: 1, nfpc: 1, erp: 1, groups: [
-    G('🔗 Integration', [S('Data', ['uploader', 'exporter', 'emailer', 'editor', 'backup']), S('Automation', ['scheduler', 'scheduler-upload']), S('List Analytics', ['listan']), S('Sources & destinations', ['uploaddest']), S('API', ['api'])]),
+    G('🔗 Integration', [S('Data', ['uploader', 'exporter', 'emailer', 'editor', 'backup']), S('Automation', ['scheduler', 'scheduler-upload']), S('List Analytics', ['listan']), S('Sources & destinations', ['uploaddest']), S('API', ['api']), S('Outlook', ['inb', 'inbs'])]),
     G('🛒 RM & PM', [S('Procurement', ['pur-home', 'pur-req', 'pur-rfq', 'pur-po', 'pur-set'])]),
     G('🏭 Production', [S('Manufacturing', ['mfg-bom', 'mfg-mo'], MAKE), S('Workshop', ['eqw'], 'mfg con vend nfpc')]),
     G('📋 Demand & Planning', [S('Budgets & CAPEX', ['bud-list', 'bud-rep', 'cpx'])]),

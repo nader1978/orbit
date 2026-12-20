@@ -32,6 +32,14 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 573 — Inbox & Sent box like NFPC ORBIT
+- Side menu: 🔗 Integration › Outlook › 📥 Inbox (with the unread count) and 📤 Sent box (its own page).
+- Toolbar: ✉ New e-mail · All / WhatsApp / E-mail · search · ✔ Mark all read · all numbers (admin) · 📅 period (Today / Last 7 days / Last 30 days max) · 📬 mailbox (My mailbox or a shared mailbox you have access to — Microsoft asks once for Mail.Read.Shared) · 🔄 Refresh.
+- ⚙ Actions: refresh, mark all read, export the list (Excel / CSV), open the selected message in a window, ⚙ My WhatsApp number, 📘 Receiving setup, 📬 shared mailboxes.
+- Double-click a message: it opens in its own window (move, resize, minimise, maximise, close) where you can read and reply.
+- E-mails of the chosen period are loaded (up to 300), not only the latest 50.
+- Files: js/114-inbox.js, js/115-send-window.js, js/49 (Outlook in the Integration menu), js/34.
+
 ## Build 572 — Sending windows: header, move, resize, minimise / maximise / close
 - ✉ Share by e-mail, 💬 Send by WhatsApp and ⚙ My WhatsApp number open in one window frame (js/115-send-window.js): a title bar like the page header (icon tile, title, subtitle, accent line — blue for e-mail, green for WhatsApp).
 - Drag the title bar to move; drag any edge or corner to resize (minimum 420 × 300); — minimise (docks bottom-left, click to bring back), ☐ maximise / ❐ restore (or double-click the title), ✕ close. Size and place are remembered per window on this browser; on a phone the window fills the screen.

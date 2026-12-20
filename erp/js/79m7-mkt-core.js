@@ -29,7 +29,7 @@
       .concat(['OtpTries', 'OtpSends', 'SessVer'].map(N)).concat(['Address', 'Plan', 'Payout', 'PayoutReq', 'Notes', 'History', 'StoreAbout'].map(M)),
     /* products the sellers submit (pending → approved / rejected / changes) */
     Shop_SellerProducts: ['SellerCode', 'SellerId', 'Sku', 'NameAr', 'Category', 'Brand', 'Status', 'Reason', 'ItemCode', 'Available', 'VatCat', 'Uom', 'SubmittedAt', 'ReviewedBy', 'ReviewedAt'].map(T)
-      .concat(['Price', 'WasPrice', 'LeadDays', 'MinQty', 'MaxQty', 'Version'].map(N)).concat(['DescEn', 'DescAr', 'Images'].map(M)),
+      .concat(['Price', 'WasPrice', 'LeadDays', 'MinQty', 'MaxQty', 'Version'].map(N)).concat(['DescEn', 'DescAr', 'Images', 'CountryPrices'].map(M)),
     /* one row per seller per web order */
     Shop_SellerOrders: ['OrderNo', 'OrderId', 'SellerCode', 'SellerId', 'Status', 'ShipMode', 'Tracking', 'Customer', 'Phone', 'Emirate', 'Area', 'PlacedAt', 'AcceptedAt', 'ShippedAt', 'ReceivedAt', 'DeliveredAt', 'StatementNo', 'AdjNo'].map(T)
       .concat(['Net', 'Vat', 'Gross'].map(N)).concat(['LinesJson', 'Address', 'Timeline'].map(M)),
@@ -92,11 +92,11 @@
 
   /* ---------- row mapping ---------- */
   const sellerFromRow = r => ({ id: Number(r.id), code: String(r.code || ''), name: r.title || '', email: String(r.email || '').toLowerCase(), phone: r.phone || '', status: SELLER_STATUS[r.status] ? r.status : 'otp', contact: r.contact || '', license: r.tradelicense || '', licenseExp: day(r.licenseexpiry), trn: r.trn || '',
-    emirate: r.emirate || '', city: r.city || '', address: J(r.address, {}), ship: SHIP[r.shipmode] ? r.shipmode : '', plan: r.plan ? normPlan(r.plan) : null, payout: J(r.payout, null), payoutReq: J(r.payoutreq, null), payoutOk: r.payoutok === '1', termsVer: String(r.termsver || ''), termsAt: r.termsat || '',
+    emirate: r.emirate || '', city: r.city || '', address: J(r.address, {}), country: String((J(r.address, {}) || {}).country || 'AE').toUpperCase(), sell: (a => Array.isArray(a.sell) && a.sell.length ? a.sell.map(x => String(x).toUpperCase()) : [String(a.country || 'AE').toUpperCase()])(J(r.address, {}) || {}), ship: SHIP[r.shipmode] ? r.shipmode : '', plan: r.plan ? normPlan(r.plan) : null, payout: J(r.payout, null), payoutReq: J(r.payoutreq, null), payoutOk: r.payoutok === '1', termsVer: String(r.termsver || ''), termsAt: r.termsat || '',
     supplierId: String(r.supplierid || ''), createdAt: r.createdat || '', verifiedAt: r.verifiedat || '', lastLogin: r.lastlogin || '', approvedBy: r.approvedby || '', approvedAt: r.approvedat || '', why: r.statuswhy || '', notes: r.notes || '', history: J(r.history, []), lang: r.lang || 'en', store: { slug: String(r.storeslug || ''), logo: String(r.storelogo || ''), about: String(r.storeabout || ''), cover: String(r.storecover || ''), theme: J(r.storetheme, {}) } });
   const prodFromRow = r => ({ id: Number(r.id), seller: String(r.sellercode || ''), sellerId: String(r.sellerid || ''), sku: r.sku || '', name: r.title || '', nameAr: r.namear || '', category: r.category || '', brand: r.brand || '', status: PROD_STATUS[r.status] ? r.status : 'pending', reason: r.reason || '',
     itemCode: r.itemcode || '', available: r.available !== '0', vat: r.vatcat || 'S', uom: r.uom || 'pcs', submittedAt: r.submittedat || '', reviewedBy: r.reviewedby || '', reviewedAt: r.reviewedat || '', price: num(r.price), wasPrice: num(r.wasprice), leadDays: num(r.leaddays), minQty: num(r.minqty), maxQty: num(r.maxqty), version: num(r.version) || 1,
-    descEn: r.descen || '', descAr: r.descar || '', images: J(r.images, []) });
+    descEn: r.descen || '', descAr: r.descar || '', images: J(r.images, []), ...(c => ({ prices: c.p || {}, was: c.w || {}, only: (c.o || []).map(x => String(x).toUpperCase()) }))(J(r.countryprices, {}) || {}) });
   const soFromRow = r => ({ id: Number(r.id), no: r.orderno || r.title || '', orderId: String(r.orderid || ''), seller: String(r.sellercode || ''), sellerId: String(r.sellerid || ''), status: SO_STATUS[r.status] ? r.status : 'new', ship: r.shipmode === 'warehouse' ? 'warehouse' : 'direct', tracking: r.tracking || '',
     customer: r.customer || '', phone: r.phone || '', emirate: r.emirate || '', area: r.area || '', placedAt: r.placedat || '', acceptedAt: r.acceptedat || '', shippedAt: r.shippedat || '', receivedAt: r.receivedat || '', deliveredAt: r.deliveredat || '', statement: r.statementno || '', adj: r.adjno || '',
     net: num(r.net), vat: num(r.vat), gross: num(r.gross), lines: J(r.linesjson, []), address: J(r.address, {}), timeline: J(r.timeline, []) });
@@ -109,9 +109,11 @@
      order: Shop_Orders mapped (lines with code, qty, net, vatAmt, amount) · products: Shop_Products mapped (sellerCode) · sellers: mapped */
   function splitOrder(order, products, sellers) {
     const PR = new Map((products || []).map(p => [p.code, p])), SL = new Map((sellers || []).map(s => [s.code, s])), G = new Map(), own = [];
+    /* an order from another country: the seller's share counts in the base currency at the order's rate, as an export (no VAT) */
+    const ck = order.checks || {}, fx = num(ck.fx) || 1, abroad = !!ck.country && fx !== 1;
     (order.lines || []).filter(l => l.code).forEach(l => { const p = PR.get(l.code) || {}, code = p.sellerCode || l.seller || ''; if (!code) { own.push(l); return; }
       const s = SL.get(code) || { code, ship: 'direct' }; let g = G.get(code); if (!g) G.set(code, g = { seller: code, sellerId: String(s.id || ''), name: s.name || code, ship: s.ship || 'direct', lines: [], net: 0, vat: 0, gross: 0 });
-      const net = num(l.net), vat = num(l.vatAmt), gross = r2(num(l.amount) || net + vat); g.lines.push({ code: l.code, description: l.description, qty: num(l.qty), uom: l.uom || '', net, vat, gross, category: p.category || '' }); g.net = r2(g.net + net); g.vat = r2(g.vat + vat); g.gross = r2(g.gross + gross); });
+      let net = num(l.net), vat = num(l.vatAmt), gross = r2(num(l.amount) || net + vat); if (abroad) { gross = r2(gross * fx); net = gross; vat = 0; } g.lines.push({ code: l.code, description: l.description, qty: num(l.qty), uom: l.uom || '', net, vat, gross, category: p.category || '' }); g.net = r2(g.net + net); g.vat = r2(g.vat + vat); g.gross = r2(g.gross + gross); });
     return { groups: [...G.values()], own };
   }
   function sellerOrdersFor(order, products, sellers) {

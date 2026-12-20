@@ -32,6 +32,14 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 575 — The online shop sells in several countries
+- Online Shop → Settings → 🌍 Countries: choose the main country and tick the other countries you sell in. For each: VAT %, the rate to your currency (for the books), delivery fee, free-delivery amount, minimum order, COD fee / maximum and fees per region.
+- Products: a price (and a “was” price) for each extra country, in that country's currency. A product without a price for a country is not shown there.
+- The website shows each visitor their own country (from the gateway, else the device time zone / language): its currency, prices, VAT, regions (governorates, states…), mobile-number rule and example. Visitors from a country you don't serve get a country picker; the 🌍 button on the top bar switches country.
+- Orders from another country keep the customer's currency on the web order; the sales order is booked in your currency at the shop's rate as an export (VAT 0 %), with a note of the customer's amount. Sales totals and the daily chart count those orders in your currency.
+- Sellers choose at registration their business country (its regions and mobile rule) and the countries where they sell (from the shop's countries). They give a price per country; a product is shown only in the seller's countries. Seller statements count foreign orders in your currency.
+- Gateway: new `geo` request; customer and seller sign-ups check the mobile and region of their own country (UAE TRN check only for the UAE). Upload the new gateway file to Cloudflare.
+
 ## Build 574 — New e-mail window redesigned
 - ✉ New e-mail (Inbox) opens in the sending-window frame: title bar, move, resize, minimise / maximise / close.
 - From card with your initial; To / Cc as address chips (Enter, ; or , adds one; ORBIT user names become their e-mail; wrong addresses show red); Cc hidden until “+ Cc”.

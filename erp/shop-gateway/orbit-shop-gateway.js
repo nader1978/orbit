@@ -67,6 +67,8 @@ export default {
       const a = String(b.a || (b.k ? 'hit' : '')), no = String(b.no || '');
       const noOk = /^[A-Z0-9]{1,6}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(no);
       switch (a) {
+        /* the visitor's country (Cloudflare knows it from the address) — the website shows that country's prices when the shop serves it */
+        case 'geo': return json({ country: String(request.headers.get('cf-ipcountry') || (request.cf && request.cf.country) || '').toUpperCase().slice(0, 2) });
         case 'catalog': { const r = await file(env, 'catalog.json'); if (!r) return json({ error: 'The shop is not published yet' }, 404); return new Response(r.body, { headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60' }, cors) }); }
         case 'track': { const id = String(b.id || ''); if (!/^[0-9a-f]{32}$/.test(id)) return json({ error: 'bad id' }, 400); const r = await file(env, 'track/' + id + '.json'); if (!r) return json({ error: 'not found' }, 404); return new Response(r.body, { headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, cors) }); }
         case 'order': case 'cancel': case 'paid': {
@@ -197,12 +199,20 @@ const same = (a, b) => { a = String(a || ''); b = String(b || ''); if (!a || a.l
 const mailOf = v => String(v || '').trim().toLowerCase(), mailOk = v => v.length <= 120 && /^[^\s@,;<>"']{1,64}@[^\s@,;<>"']+\.[a-z]{2,}$/i.test(v);
 function phoneOf(p) { let d = String(p || '').replace(/[^\d+]/g, ''); if (d.startsWith('+')) d = d.slice(1); if (d.startsWith('00')) d = d.slice(2); if (/^0?5\d{8}$/.test(d)) d = '971' + d.replace(/^0/, ''); return d; }
 const mobileOk = d => /^9715\d{8}$/.test(d);
+/* countries the website can serve: dial code + mobile rule (same as shop-core.js) — a region is checked by its form, the shop's own list is in the catalogue */
+const CTRY = { AE: ['971', /^5\d{8}$/], SA: ['966', /^5\d{8}$/], KW: ['965', /^[569]\d{7}$/], QA: ['974', /^[3567]\d{7}$/], BH: ['973', /^3\d{7}$/], OM: ['968', /^[79]\d{7}$/], EG: ['20', /^1[0125]\d{8}$/], JO: ['962', /^7[789]\d{7}$/],
+  IN: ['91', /^[6-9]\d{9}$/], PK: ['92', /^3\d{9}$/], BD: ['880', /^1[3-9]\d{8}$/], LK: ['94', /^7\d{8}$/], NP: ['977', /^9[78]\d{8}$/], PH: ['63', /^9\d{9}$/], GB: ['44', /^7\d{9}$/], US: ['1', /^[2-9]\d{9}$/] };
+const ccOf = v => { const c = String(v || 'AE').toUpperCase().slice(0, 2); return CTRY[c] ? c : ''; };
+function phoneIn(p, cc) { if (!cc || cc === 'AE') return phoneOf(p); let d = String(p || '').replace(/[^\d+]/g, ''); const intl = d.startsWith('+') || d.startsWith('00'); if (d.startsWith('+')) d = d.slice(1); if (d.startsWith('00')) d = d.slice(2); if (intl) return d;
+  const [dial, mob] = CTRY[cc]; if (d.startsWith(dial) && mob.test(d.slice(dial.length))) return d; return dial + (dial === '1' ? d.replace(/^1(?=\d{10}$)/, '') : d.replace(/^0+/, '')); }
+const mobileIn = (d, cc) => !cc || cc === 'AE' ? mobileOk(d) : !!CTRY[cc] && d.startsWith(CTRY[cc][0]) && CTRY[cc][1].test(d.slice(CTRY[cc][0].length));
+const regionOk = (r, cc) => !cc || cc === 'AE' ? EMIR.includes(r) : /^[A-Z0-9]{1,4}$/.test(r);
 const clean = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const mask = e => { const [u, d] = e.split('@'); return u.slice(0, 2) + '•••@' + d; };
 const fail = (msg, code, st, extra) => { const e = new Error(msg); e.code = code; e.st = st || 400; e.extra = extra; throw e; };
-const detailsOf = b => ({ name: clean(b.name, 80), phone: phoneOf(b.phone), emirate: String(b.emirate || '').toUpperCase().slice(0, 3), area: clean(b.area, 80), line: clean(b.line, 200), landmark: clean(b.landmark, 120) });
-const detailsHash = (env, email, d) => hmac(env, 'data|' + email + (d ? '|' + [d.name.toLowerCase(), d.phone, d.emirate, d.area.toLowerCase(), d.line.toLowerCase(), d.landmark.toLowerCase()].join('|') : '|login'));
-const profile = r => { let ad = {}; try { ad = JSON.parse(r.f.Address || '{}'); } catch (e) {} return { name: r.f.Title || '', email: r.f.Email || '', phone: r.f.Phone || '', emirate: r.f.Emirate || '', area: r.f.Area || '', line: ad.line || '', landmark: ad.landmark || '', status: r.f.Status || '' }; };
+const detailsOf = b => ({ country: ccOf(b.country), name: clean(b.name, 80), phone: phoneIn(b.phone, ccOf(b.country)), emirate: String(b.emirate || '').toUpperCase().slice(0, 4), area: clean(b.area, 80), line: clean(b.line, 200), landmark: clean(b.landmark, 120) });
+const detailsHash = (env, email, d) => hmac(env, 'data|' + email + (d ? '|' + [d.name.toLowerCase(), d.phone, d.emirate, d.area.toLowerCase(), d.line.toLowerCase(), d.landmark.toLowerCase()].concat(d.country && d.country !== 'AE' ? [d.country] : []).join('|') : '|login'));
+const profile = r => { let ad = {}; try { ad = JSON.parse(r.f.Address || '{}'); } catch (e) {} return { country: ad.country || 'AE', name: r.f.Title || '', email: r.f.Email || '', phone: r.f.Phone || '', emirate: r.f.Emirate || '', area: r.f.Area || '', line: ad.line || '', landmark: ad.landmark || '', status: r.f.Status || '' }; };
 
 async function account(env, a, b) {
   if (!accReady(env)) fail('Customer accounts are not set up on the gateway yet', 'off', 503);
@@ -211,8 +221,8 @@ async function account(env, a, b) {
   if (a === 'acc_me' || a === 'acc_save' || a === 'acc_out') {
     const ss = await session(env, b.s).catch(() => fail('Please sign in again', 'session', 401));
     if (a === 'acc_out') { await updRow(env, 'Shop_Accounts', ss.id, { SessVer: (Number(ss.f.SessVer) || 0) + 1 }); return { ok: true }; }
-    if (a === 'acc_save') { const d = detailsOf(Object.assign({}, b, { phone: ss.f.Phone })); if (d.name.length < 2 || !EMIR.includes(d.emirate) || !d.area) fail('Please check your details', 'bad_data');
-      await updRow(env, 'Shop_Accounts', ss.id, { Title: d.name, Emirate: d.emirate, Area: d.area, Address: JSON.stringify({ line: d.line, landmark: d.landmark }) }); return { ok: true, me: profile(await getRow(env, 'Shop_Accounts', ss.id)) }; }
+    if (a === 'acc_save') { let ad0 = {}; try { ad0 = JSON.parse(ss.f.Address || '{}'); } catch (e) {} const d = detailsOf(Object.assign({}, b, { phone: ss.f.Phone, country: b.country || ad0.country || 'AE' })); d.phone = ss.f.Phone; if (d.name.length < 2 || !regionOk(d.emirate, d.country) || !d.area) fail('Please check your details', 'bad_data');
+      await updRow(env, 'Shop_Accounts', ss.id, { Title: d.name, Emirate: d.emirate, Area: d.area, Address: JSON.stringify(Object.assign({ line: d.line, landmark: d.landmark }, d.country && d.country !== 'AE' ? { country: d.country } : {})) }); return { ok: true, me: profile(await getRow(env, 'Shop_Accounts', ss.id)) }; }
     let orders = []; try { orders = (await findRows(env, 'Shop_Orders', 'Email', ss.f.Email, 40)).map(r => ({ no: r.f.OrderNo || r.f.Title, status: r.f.Status, total: Number(r.f.Total) || 0, at: r.f.PlacedAt || '' })).sort((x, y) => String(y.at).localeCompare(String(x.at))); } catch (e) {}
     return { ok: true, me: profile(ss), orders };
   }
@@ -220,12 +230,12 @@ async function account(env, a, b) {
   const row = (await findRows(env, 'Shop_Accounts', 'Email', email, 5))[0] || null, st = row ? row.f.Status : '';
   if (a === 'acc_signup') {
     const d = detailsOf(b), bad = [];
-    if (d.name.length < 2) bad.push('name'); if (!mobileOk(d.phone)) bad.push('phone'); if (!EMIR.includes(d.emirate)) bad.push('emirate'); if (!d.area) bad.push('area'); if (!d.line) bad.push('line'); if (!b.agree) bad.push('agree');
+    if (!d.country) bad.push('country'); if (d.name.length < 2) bad.push('name'); if (!mobileIn(d.phone, d.country)) bad.push('phone'); if (!regionOk(d.emirate, d.country)) bad.push('emirate'); if (!d.area) bad.push('area'); if (!d.line) bad.push('line'); if (!b.agree) bad.push('agree');
     if (bad.length) fail('Please check: ' + bad.join(', '), 'bad_data', 400, { fields: bad });
     if (st === 'blocked') fail('This account is blocked — please contact us', 'blocked', 403);
     if (st && st !== 'otp') fail('This e-mail already has an account — sign in instead', 'exists', 409);
     if ((await findRows(env, 'Shop_Accounts', 'Phone', d.phone, 10)).some(r => r.f.Email !== email && r.f.Status !== 'otp')) fail('This mobile number is already registered with another e-mail', 'phone_used', 409);
-    await sendCode(env, cfg, row, email, 'signup', await detailsHash(env, email, d), { Title: d.name, Email: email, Phone: d.phone, Emirate: d.emirate, Area: d.area, Address: JSON.stringify({ line: d.line, landmark: d.landmark }), Lang: b.lang === 'ar' ? 'ar' : 'en', Status: 'otp' }, b.lang);
+    await sendCode(env, cfg, row, email, 'signup', await detailsHash(env, email, d), { Title: d.name, Email: email, Phone: d.phone, Emirate: d.emirate, Area: d.area, Address: JSON.stringify(Object.assign({ line: d.line, landmark: d.landmark }, d.country && d.country !== 'AE' ? { country: d.country } : {})), Lang: b.lang === 'ar' ? 'ar' : 'en', Status: 'otp' }, b.lang);
     return { ok: true, sent: true, to: mask(email), ttl: 600 };
   }
   if (a === 'acc_login') {
@@ -286,12 +296,13 @@ async function session(env, s) {
    when ORBIT rejects the seller or "sign out everywhere" is used. A seller only ever sees and changes ITS OWN rows; customer contact
    details are shown only for orders the seller ships directly, and only until they are delivered. */
 const SEL_OK = ['pending', 'approved', 'suspended'];
-const selDetails = b => ({ company: clean(b.company, 120), contact: clean(b.contact, 80), phone: phoneOf(b.phone), license: clean(b.license, 60).toUpperCase(), licenseExp: /^\d{4}-\d\d-\d\d$/.test(String(b.licenseExp || '')) ? b.licenseExp : '', trn: String(b.trn || '').replace(/\s/g, '').slice(0, 15),
-  emirate: String(b.emirate || '').toUpperCase().slice(0, 3), city: clean(b.city, 60), line: clean(b.line, 200), ship: b.ship === 'warehouse' ? 'warehouse' : 'direct' });
-const selHash = (env, email, d) => hmac(env, 'sdata|' + email + (d ? '|' + [d.company.toLowerCase(), d.contact.toLowerCase(), d.phone, d.license, d.licenseExp, d.trn, d.emirate, d.city.toLowerCase(), d.line.toLowerCase(), d.ship].join('|') : '|login'));
+const sellTo = (b, cc) => { const l = (Array.isArray(b.sell) ? b.sell : String(b.sell || '').split(',')).map(ccOf).filter(Boolean); return [...new Set(l.length ? l : [cc])].sort(); };
+const selDetails = b => ({ country: ccOf(b.country), sell: sellTo(b, ccOf(b.country) || 'AE'), company: clean(b.company, 120), contact: clean(b.contact, 80), phone: phoneIn(b.phone, ccOf(b.country)), license: clean(b.license, 60).toUpperCase(), licenseExp: /^\d{4}-\d\d-\d\d$/.test(String(b.licenseExp || '')) ? b.licenseExp : '', trn: String(b.trn || '').replace(/\s/g, '').slice(0, 20),
+  emirate: String(b.emirate || '').toUpperCase().slice(0, 4), city: clean(b.city, 60), line: clean(b.line, 200), ship: b.ship === 'warehouse' ? 'warehouse' : 'direct' });
+const selHash = (env, email, d) => hmac(env, 'sdata|' + email + (d ? '|' + [d.company.toLowerCase(), d.contact.toLowerCase(), d.phone, d.license, d.licenseExp, d.trn, d.emirate, d.city.toLowerCase(), d.line.toLowerCase(), d.ship].concat(d.country && d.country !== 'AE' ? [d.country] : []).concat(d.sell.join(',') !== (d.country || 'AE') ? [d.sell.join(',')] : []).join('|') : '|login'));
 const selPublic = (r, cfg) => { const f = r.f; let ad = {}, pay = null, req = null, plan = null; try { ad = JSON.parse(f.Address || '{}'); } catch (e) {} try { pay = JSON.parse(f.Payout || 'null'); } catch (e) {} try { req = JSON.parse(f.PayoutReq || 'null'); } catch (e) {} try { plan = JSON.parse(f.Plan || 'null'); } catch (e) {}
   const m = p => p ? { method: p.method, bank: p.bank || '', holder: p.holder || '', iban: p.iban ? String(p.iban).slice(0, 4) + ' •••• ' + String(p.iban).slice(-4) : '' } : null, mk = (cfg && cfg.mkt) || {};
-  return { code: f.Code || '', company: f.Title || '', contact: f.Contact || '', email: f.Email || '', phone: f.Phone || '', license: f.TradeLicense || '', licenseExp: f.LicenseExpiry || '', trn: f.TRN || '', emirate: f.Emirate || '', city: f.City || '', line: ad.line || '', status: f.Status || '', why: f.Status === 'suspended' || f.Status === 'rejected' ? f.StatusWhy || '' : '',
+  return { code: f.Code || '', company: f.Title || '', contact: f.Contact || '', email: f.Email || '', phone: f.Phone || '', license: f.TradeLicense || '', licenseExp: f.LicenseExpiry || '', trn: f.TRN || '', country: ad.country || 'AE', sell: Array.isArray(ad.sell) && ad.sell.length ? ad.sell : [ad.country || 'AE'], emirate: f.Emirate || '', city: f.City || '', line: ad.line || '', status: f.Status || '', why: f.Status === 'suspended' || f.Status === 'rejected' ? f.StatusWhy || '' : '',
     ship: f.ShipMode || '', plan, payout: f.PayoutOk === '1' ? m(pay) : null, payoutReq: m(req), termsVer: f.TermsVer || '', termsNeed: !!mk.tv && String(f.TermsVer || '') !== String(mk.tv), store: { slug: f.StoreSlug || '', logo: f.StoreLogo || '', about: f.StoreAbout || '', cover: f.StoreCover || '', theme: (() => { try { return JSON.parse(f.StoreTheme || '{}'); } catch (e) { return {}; } })() } }; };
 const STORE_RESERVED = ['admin', 'api', 'shop', 'orbit', 'store', 'stores', 'sellers', 'seller', 'cart', 'checkout', 'account', 'help', 'support', 'login', 'new'];
 async function newSelSession(env, row) { const p = b64u(JSON.stringify({ i: row.id, e: row.f.Email, v: Number(row.f.SessVer) || 0, x: Date.now() + 30 * 864e5, k: 's' })); return p + '.' + await hmac(env, 'sel|' + p); }
@@ -334,11 +345,15 @@ async function seller(env, a, b) {
       await updRow(env, 'Shop_Sellers', ss.id, up); return { ok: true, me: selPublic(await getRow(env, 'Shop_Sellers', ss.id), cfg) }; }
     if (!code) { if (a === 'sel_product' || a === 'sel_order') need(); return { ok: true, list: [] }; }   /* a seller gets its code when ORBIT approves it */
     if (a === 'sel_products') { const rows = await findRows(env, 'Shop_SellerProducts', 'SellerCode', code, 300);
-      return { ok: true, list: rows.map(r => { let im = []; try { im = JSON.parse(r.f.Images || '[]'); } catch (e) {} return { id: r.id, name: r.f.Title || '', nameAr: r.f.NameAr || '', sku: r.f.Sku || '', category: r.f.Category || '', brand: r.f.Brand || '', price: Number(r.f.Price) || 0, wasPrice: Number(r.f.WasPrice) || 0, available: r.f.Available !== '0', leadDays: Number(r.f.LeadDays) || 0, minQty: Number(r.f.MinQty) || 0, maxQty: Number(r.f.MaxQty) || 0, uom: r.f.Uom || '', descEn: r.f.DescEn || '', descAr: r.f.DescAr || '', images: im, status: r.f.Status || 'pending', reason: r.f.Reason || '', code: r.f.ItemCode || '' }; }) }; }
+      return { ok: true, list: rows.map(r => { let im = []; try { im = JSON.parse(r.f.Images || '[]'); } catch (e) {} return { id: r.id, name: r.f.Title || '', nameAr: r.f.NameAr || '', sku: r.f.Sku || '', category: r.f.Category || '', brand: r.f.Brand || '', price: Number(r.f.Price) || 0, wasPrice: Number(r.f.WasPrice) || 0, ...(c => ({ prices: c.p || {}, was: c.w || {} }))((() => { try { return JSON.parse(r.f.CountryPrices || '{}') || {}; } catch (e) { return {}; } })()), available: r.f.Available !== '0', leadDays: Number(r.f.LeadDays) || 0, minQty: Number(r.f.MinQty) || 0, maxQty: Number(r.f.MaxQty) || 0, uom: r.f.Uom || '', descEn: r.f.DescEn || '', descAr: r.f.DescAr || '', images: im, status: r.f.Status || 'pending', reason: r.f.Reason || '', code: r.f.ItemCode || '' }; }) }; }
     if (a === 'sel_product') { need();
       const d = { name: clean(b.name, 120), nameAr: clean(b.nameAr, 120), sku: clean(b.sku, 40), category: clean(b.category, 40), brand: clean(b.brand, 60), price: Math.round(Number(b.price) * 100) / 100, wasPrice: Math.round((Number(b.wasPrice) || 0) * 100) / 100, available: b.available === false ? '0' : '1',
         leadDays: Math.max(0, Math.min(60, Math.round(Number(b.leadDays) || 0))), minQty: Math.max(0, Math.round(Number(b.minQty) || 0)), maxQty: Math.max(0, Math.round(Number(b.maxQty) || 0)), uom: clean(b.uom, 12) || 'pcs', descEn: String(b.descEn || '').slice(0, 4000).replace(/[<>]/g, ''), descAr: String(b.descAr || '').slice(0, 4000).replace(/[<>]/g, '') };
-      const bad = []; if (d.name.length < 3) bad.push('name'); if (!(d.price > 0 && d.price < 1e6)) bad.push('price'); if (d.wasPrice && d.wasPrice <= d.price) bad.push('wasPrice'); if (!d.category) bad.push('category'); if (bad.length) fail('Please check: ' + bad.join(', '), 'bad_data', 400, { fields: bad });
+      /* prices in the other countries the seller sells to (their own currency) */
+      let sad = {}; try { sad = JSON.parse(ss.f.Address || '{}'); } catch (e) {} const sell = Array.isArray(sad.sell) && sad.sell.length ? sad.sell : [sad.country || 'AE'], cp = { p: {}, w: {} }, badC = [];
+      for (const c of sell) { const v = Math.round((Number((b.prices || {})[c]) || 0) * 100) / 100, w = Math.round((Number((b.was || {})[c]) || 0) * 100) / 100; if (v > 0 && v < 1e9) { cp.p[c] = v; if (w > v) cp.w[c] = w; else if (w) badC.push('was_' + c); } }
+      const cpJson = Object.keys(cp.p).length ? JSON.stringify(Object.assign(cp, { o: sell })) : (sell.length === 1 && sell[0] === 'AE' ? '' : JSON.stringify({ p: {}, w: {}, o: sell }));
+      const bad = badC.slice(); if (d.name.length < 3) bad.push('name'); if (!(d.price > 0 && d.price < 1e6) && !Object.keys(cp.p).length) bad.push('price'); if (d.price < 0) d.price = 0; if (d.wasPrice && d.price && d.wasPrice <= d.price) bad.push('wasPrice'); if (!d.category) bad.push('category'); if (bad.length) fail('Please check: ' + bad.join(', '), 'bad_data', 400, { fields: bad });
       let old = null; if (b.id) { old = await getRow(env, 'Shop_SellerProducts', String(b.id).replace(/\D/g, '')); if (!old || old.f.SellerCode !== code) fail('Not your product', 'not_found', 404); }
       let keep = []; try { keep = old ? JSON.parse(old.f.Images || '[]') : []; } catch (e) {} keep = keep.filter(x => (b.keep || []).includes(x.f));
       const add = Array.isArray(b.photos) ? b.photos.slice(0, 6) : [];
@@ -346,10 +361,12 @@ async function seller(env, a, b) {
       for (const ph of add) { const type = String(ph.type || ''), data = String(ph.data || ''); if (!/^image\/(jpeg|png|webp)$/.test(type) || !data || data.length > 2.8e6) fail('Photos must be JPG, PNG or WebP up to 2 MB', 'bad_data');
         const name = 's-' + code.toLowerCase() + '-' + rid(10) + (type === 'image/png' ? '.png' : type === 'image/webp' ? '.webp' : '.jpg'); await put(env, 'img/' + name, b64bytes(data), type); keep.push({ f: name }); }
       const fields = { Title: d.name, NameAr: d.nameAr, Sku: d.sku, Category: d.category, Brand: d.brand, Price: d.price, WasPrice: d.wasPrice, Available: d.available, LeadDays: d.leadDays, MinQty: d.minQty, MaxQty: d.maxQty, Uom: d.uom, DescEn: d.descEn, DescAr: d.descAr, Images: JSON.stringify(keep), Status: 'pending', Reason: '', SubmittedAt: now };
+      if (cpJson || (old && old.f.CountryPrices)) fields.CountryPrices = cpJson;
       /* availability alone (in stock / not now) goes live without a new review */
-      if (old && old.f.Status === 'approved' && ['Title', 'NameAr', 'Sku', 'Category', 'Brand', 'Price', 'WasPrice', 'LeadDays', 'MinQty', 'MaxQty', 'Uom', 'DescEn', 'DescAr'].every(k => String(old.f[k] == null ? '' : old.f[k]) === String(fields[k])) && JSON.stringify(keep) === (old.f.Images || '[]')) { await updRow(env, 'Shop_SellerProducts', old.id, { Available: d.available }); return { ok: true, id: old.id, status: 'approved' }; }
-      if (old) { await updRow(env, 'Shop_SellerProducts', old.id, Object.assign(fields, { Version: (Number(old.f.Version) || 1) + 1 })); return { ok: true, id: old.id, status: 'pending' }; }
-      const id = await addRow(env, 'Shop_SellerProducts', Object.assign(fields, { SellerCode: code, SellerId: String(ss.id), Version: 1 })); return { ok: true, id, status: 'pending' }; }
+      if (old && old.f.Status === 'approved' && ['Title', 'NameAr', 'Sku', 'Category', 'Brand', 'Price', 'WasPrice', 'LeadDays', 'MinQty', 'MaxQty', 'Uom', 'DescEn', 'DescAr', 'CountryPrices'].every(k => String(old.f[k] == null ? '' : old.f[k]) === String(fields[k] == null ? '' : fields[k])) && JSON.stringify(keep) === (old.f.Images || '[]')) { await updRow(env, 'Shop_SellerProducts', old.id, { Available: d.available }); return { ok: true, id: old.id, status: 'approved' }; }
+      const colErr = e => { if (/CountryPrices|not recognized|does not exist/i.test(String(e && e.message))) fail('The shop is still being set up for selling in more countries — please try again later', 'setup', 503); throw e; };
+      if (old) { await updRow(env, 'Shop_SellerProducts', old.id, Object.assign(fields, { Version: (Number(old.f.Version) || 1) + 1 })).catch(colErr); return { ok: true, id: old.id, status: 'pending' }; }
+      const id = await addRow(env, 'Shop_SellerProducts', Object.assign(fields, { SellerCode: code, SellerId: String(ss.id), Version: 1 })).catch(colErr); return { ok: true, id, status: 'pending' }; }
     if (a === 'sel_orders') { const rows = await findRows(env, 'Shop_SellerOrders', 'SellerCode', code, 200);
       return { ok: true, list: rows.map(r => { const g = r.f, open = g.ShipMode === 'direct' && ['new', 'accepted', 'shipped'].includes(g.Status); let ad = {}, ln = []; try { ad = JSON.parse(g.Address || '{}'); } catch (e) {} try { ln = JSON.parse(g.LinesJson || '[]'); } catch (e) {}
         return { id: r.id, no: g.OrderNo || '', status: g.Status || 'new', ship: g.ShipMode || 'direct', tracking: g.Tracking || '', placedAt: g.PlacedAt || '', shippedAt: g.ShippedAt || '', deliveredAt: g.DeliveredAt || '', statement: g.StatementNo || '', net: Number(g.Net) || 0, vat: Number(g.Vat) || 0, gross: Number(g.Gross) || 0,
@@ -366,11 +383,11 @@ async function seller(env, a, b) {
   const email = mailOf(b.email); if (!mailOk(email)) fail('Enter a valid e-mail address', 'bad_email');
   const row = (await findRows(env, 'Shop_Sellers', 'Email', email, 5))[0] || null, st = row ? row.f.Status : '';
   if (a === 'sel_signup') { const d = selDetails(b), bad = [];
-    if (d.company.length < 2) bad.push('company'); if (d.contact.length < 2) bad.push('contact'); if (!mobileOk(d.phone)) bad.push('phone'); if (d.license.length < 3) bad.push('license'); if (d.licenseExp && d.licenseExp <= now.slice(0, 10)) bad.push('licenseExp');
-    if (d.trn && !/^100\d{12}$/.test(d.trn)) bad.push('trn'); if (!EMIR.includes(d.emirate)) bad.push('emirate'); if (!b.agree || String(b.termsVer || '') !== String(mk.tv || '')) bad.push('agree');
+    if (!d.country) bad.push('country'); if (d.company.length < 2) bad.push('company'); if (d.contact.length < 2) bad.push('contact'); if (!mobileIn(d.phone, d.country)) bad.push('phone'); if (d.license.length < 3) bad.push('license'); if (d.licenseExp && d.licenseExp <= now.slice(0, 10)) bad.push('licenseExp');
+    if (d.trn && (d.country === 'AE' ? !/^100\d{12}$/.test(d.trn) : !/^[A-Z0-9-]{5,20}$/i.test(d.trn))) bad.push('trn'); if (!regionOk(d.emirate, d.country)) bad.push('emirate'); if (!d.sell.length) bad.push('sell'); if (!b.agree || String(b.termsVer || '') !== String(mk.tv || '')) bad.push('agree');
     if (bad.length) fail('Please check: ' + bad.join(', '), 'bad_data', 400, { fields: bad });
     if (st === 'rejected') fail('This seller registration was not accepted — please contact us', 'blocked', 403); if (st && st !== 'otp') fail('This e-mail is already registered — sign in instead', 'exists', 409);
-    await sendCode(env, cfg, row, email, 'signup', await selHash(env, email, d), { Title: d.company, Email: email, Phone: d.phone, Contact: d.contact, TradeLicense: d.license, LicenseExpiry: d.licenseExp, TRN: d.trn, Emirate: d.emirate, City: d.city, Address: JSON.stringify({ line: d.line }), ShipMode: d.ship, Lang: b.lang === 'ar' ? 'ar' : 'en', Status: 'otp' }, b.lang, 'Shop_Sellers');
+    await sendCode(env, cfg, row, email, 'signup', await selHash(env, email, d), { Title: d.company, Email: email, Phone: d.phone, Contact: d.contact, TradeLicense: d.license, LicenseExpiry: d.licenseExp, TRN: d.trn, Emirate: d.emirate, City: d.city, Address: JSON.stringify({ line: d.line, country: d.country, sell: d.sell }), ShipMode: d.ship, Lang: b.lang === 'ar' ? 'ar' : 'en', Status: 'otp' }, b.lang, 'Shop_Sellers');
     return { ok: true, sent: true, to: mask(email), ttl: 600 }; }
   if (a === 'sel_login') { if (!row || st === 'otp') fail('There is no seller registration with this e-mail', 'no_account', 404); if (!SEL_OK.includes(st)) fail('This seller account is closed — please contact us', 'blocked', 403);
     await sendCode(env, cfg, row, email, 'login', await selHash(env, email, null), {}, b.lang || row.f.Lang, 'Shop_Sellers'); return { ok: true, sent: true, to: mask(email), ttl: 600 }; }

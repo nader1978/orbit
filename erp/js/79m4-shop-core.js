@@ -23,9 +23,9 @@
   /* ---------- SharePoint lists ---------- */
   const LISTS = {
     Shop_Settings: ['ShopName', 'ShopNameAr', 'ShopKey', 'ApiUrl', 'SiteUrl', 'Currency', 'OrderPrefix', 'Wh', 'Salesperson', 'PayMethods', 'CardProvider', 'AccCard', 'AccBank', 'AccCash', 'Phone', 'Whatsapp', 'Email', 'Color', 'Logo', 'AutoConfirm', 'HoldUnpaid', 'StockShow', 'EmailCustomer', 'LiveLocation', 'LastPublish', 'Slots', 'Connection', 'Accounts', 'AccApprove', 'Fulfil', 'CostAccount', 'PoMode', 'MailPo'].map(T)
-      .concat(['DeliveryFee', 'FreeOver', 'MinOrder', 'CodFee', 'CodMax', 'LowStock', 'UnpaidDays', 'LeadDays'].map(N)).concat(['BankDetails', 'EmirateFees', 'Policies', 'PriceHistory', 'Hero', 'Setup', 'Market'].map(M)),
+      .concat(['DeliveryFee', 'FreeOver', 'MinOrder', 'CodFee', 'CodMax', 'LowStock', 'UnpaidDays', 'LeadDays'].map(N)).concat(['BankDetails', 'EmirateFees', 'Policies', 'PriceHistory', 'Hero', 'Setup', 'Market', 'Countries'].map(M)),
     Shop_Categories: ['Code', 'NameAr', 'Parent', 'Icon', 'Active'].map(T).concat([N('Sort')]),
-    Shop_Products: ['ItemCode', 'Published', 'Slug', 'NameAr', 'Category', 'Brand', 'Tags', 'Badge', 'Featured', 'Backorder', 'SupplierId', 'SupplierName', 'SupplierSku', 'DropShip', 'Available', 'SellerCode'].map(T).concat(['Price', 'WasPrice', 'MinQty', 'MaxQty', 'Sort', 'Weight', 'Cost', 'LeadDays'].map(N)).concat(['DescEn', 'DescAr', 'Images', 'Specs'].map(M)),
+    Shop_Products: ['ItemCode', 'Published', 'Slug', 'NameAr', 'Category', 'Brand', 'Tags', 'Badge', 'Featured', 'Backorder', 'SupplierId', 'SupplierName', 'SupplierSku', 'DropShip', 'Available', 'SellerCode'].map(T).concat(['Price', 'WasPrice', 'MinQty', 'MaxQty', 'Sort', 'Weight', 'Cost', 'LeadDays'].map(N)).concat(['DescEn', 'DescAr', 'Images', 'Specs', 'CountryPrices'].map(M)),
     /* web customer accounts (written by the gateway: sign-up with an e-mail code, sign-in with an e-mail code; ORBIT approves, blocks and links them) */
     Shop_Accounts: ['Email', 'Phone', 'Status', 'Emirate', 'Area', 'Lang', 'OtpPurpose', 'OtpExp', 'OtpHash', 'OtpSentAt', 'DataHash', 'CreatedAt', 'VerifiedAt', 'LastLogin', 'CustomerId', 'ApprovedBy', 'BlockedWhy'].map(T).concat(['OtpTries', 'OtpSends', 'SessVer'].map(N)).concat(['Address', 'Notes'].map(M)),
     Shop_Coupons: ['Code', 'Kind', 'ValidFrom', 'ValidTo', 'Active'].map(T).concat(['Value', 'MinOrder', 'MaxUses', 'Used'].map(N)),
@@ -61,15 +61,67 @@
   const PAY_STATUS = { due: 'To collect on delivery', awaiting: 'Waiting for the transfer', proof: 'Proof received — to check', pending: 'Card payment not finished', paid: 'Paid', mismatch: 'Paid amount differs', refund: 'Refund due', refunded: 'Refunded', collected: 'Collected by driver' };
   const EMIRATES = { AUH: ['Abu Dhabi', 'أبوظبي'], DXB: ['Dubai', 'دبي'], SHJ: ['Sharjah', 'الشارقة'], AJM: ['Ajman', 'عجمان'], UAQ: ['Umm Al Quwain', 'أم القيوين'], RAK: ['Ras Al Khaimah', 'رأس الخيمة'], FUJ: ['Fujairah', 'الفجيرة'] };
 
+  /* ---------- countries: the shop can serve several (ORBIT → Online Shop → Settings → 🌍 Countries) ----------
+     code: [English name, Arabic name, currency, currency sign (ar), dial code, mobile rule (national digits, no 0), example, VAT %, region word [en, ar], regions [[code, en, ar?]]] */
+  const RG = s => s.split('|').map(x => { const [c, en, ar] = x.split(':'); return [c, en, ar || en]; });
+  const COUNTRIES = {
+    AE: ['United Arab Emirates', 'الإمارات العربية المتحدة', 'AED', 'د.إ', '971', /^5\d{8}$/, '050 123 4567', 5, ['Emirate', 'الإمارة'], RG('AUH:Abu Dhabi:أبوظبي|DXB:Dubai:دبي|SHJ:Sharjah:الشارقة|AJM:Ajman:عجمان|UAQ:Umm Al Quwain:أم القيوين|RAK:Ras Al Khaimah:رأس الخيمة|FUJ:Fujairah:الفجيرة')],
+    SA: ['Saudi Arabia', 'السعودية', 'SAR', 'ر.س', '966', /^5\d{8}$/, '050 123 4567', 15, ['Region', 'المنطقة'], RG('RIY:Riyadh:الرياض|MAK:Makkah:مكة المكرمة|MED:Madinah:المدينة المنورة|EP:Eastern Province:المنطقة الشرقية|QAS:Al-Qassim:القصيم|ASR:Asir:عسير|TAB:Tabuk:تبوك|HAI:Hail:حائل|NB:Northern Borders:الحدود الشمالية|JAZ:Jazan:جازان|NAJ:Najran:نجران|BAH:Al-Bahah:الباحة|JOF:Al-Jouf:الجوف')],
+    KW: ['Kuwait', 'الكويت', 'KWD', 'د.ك', '965', /^[569]\d{7}$/, '5012 3456', 0, ['Governorate', 'المحافظة'], RG('CAP:Capital:العاصمة|HAW:Hawalli:حولي|FAR:Farwaniya:الفروانية|MUB:Mubarak Al-Kabeer:مبارك الكبير|AHM:Ahmadi:الأحمدي|JAH:Jahra:الجهراء')],
+    QA: ['Qatar', 'قطر', 'QAR', 'ر.ق', '974', /^[3567]\d{7}$/, '3312 3456', 0, ['Municipality', 'البلدية'], RG('DOH:Doha:الدوحة|RAY:Al Rayyan:الريان|WAK:Al Wakrah:الوكرة|KHO:Al Khor:الخور|SHA:Al Shamal:الشمال|DAA:Al Daayen:الضعاين|UMS:Umm Salal:أم صلال|SHE:Al Shahaniya:الشحانية')],
+    BH: ['Bahrain', 'البحرين', 'BHD', 'د.ب', '973', /^3\d{7}$/, '3612 3456', 10, ['Governorate', 'المحافظة'], RG('CAP:Capital:العاصمة|MUH:Muharraq:المحرق|NOR:Northern:الشمالية|SOU:Southern:الجنوبية')],
+    OM: ['Oman', 'عُمان', 'OMR', 'ر.ع', '968', /^[79]\d{7}$/, '9212 3456', 5, ['Governorate', 'المحافظة'], RG('MUS:Muscat:مسقط|DHO:Dhofar:ظفار|MSN:Musandam:مسندم|BUR:Al Buraimi:البريمي|DAK:Ad Dakhiliyah:الداخلية|BAN:North Al Batinah:شمال الباطنة|BAS:South Al Batinah:جنوب الباطنة|SHN:North Ash Sharqiyah:شمال الشرقية|SHS:South Ash Sharqiyah:جنوب الشرقية|DHA:Ad Dhahirah:الظاهرة|WUS:Al Wusta:الوسطى')],
+    EG: ['Egypt', 'مصر', 'EGP', 'ج.م', '20', /^1[0125]\d{8}$/, '010 1234 5678', 14, ['Governorate', 'المحافظة'], RG('CAI:Cairo:القاهرة|GIZ:Giza:الجيزة|ALX:Alexandria:الإسكندرية|QAL:Qalyubia:القليوبية|SHR:Sharqia:الشرقية|DAK:Dakahlia:الدقهلية|GHR:Gharbia:الغربية|MNF:Monufia:المنوفية|BEH:Beheira:البحيرة|KFS:Kafr El Sheikh:كفر الشيخ|DAM:Damietta:دمياط|PTS:Port Said:بورسعيد|ISM:Ismailia:الإسماعيلية|SUZ:Suez:السويس|FYM:Faiyum:الفيوم|BNS:Beni Suef:بني سويف|MNY:Minya:المنيا|AST:Asyut:أسيوط|SHG:Sohag:سوهاج|QNA:Qena:قنا|LXR:Luxor:الأقصر|ASN:Aswan:أسوان|RSE:Red Sea:البحر الأحمر|WAD:New Valley:الوادي الجديد|MAT:Matrouh:مطروح|SIN:North Sinai:شمال سيناء|JS:South Sinai:جنوب سيناء')],
+    JO: ['Jordan', 'الأردن', 'JOD', 'د.أ', '962', /^7[789]\d{7}$/, '079 123 4567', 16, ['Governorate', 'المحافظة'], RG('AM:Amman:عمّان|IR:Irbid:إربد|AZ:Zarqa:الزرقاء|BA:Balqa:البلقاء|MA:Mafraq:المفرق|KA:Karak:الكرك|JA:Jerash:جرش|AJ:Ajloun:عجلون|MD:Madaba:مادبا|AT:Tafilah:الطفيلة|MN:Maan:معان|AQ:Aqaba:العقبة')],
+    IN: ['India', 'الهند', 'INR', '₹', '91', /^[6-9]\d{9}$/, '98765 43210', 18, ['State', 'الولاية'], RG('AP:Andhra Pradesh|AR:Arunachal Pradesh|AS:Assam|BR:Bihar|CT:Chhattisgarh|GA:Goa|GJ:Gujarat|HR:Haryana|HP:Himachal Pradesh|JH:Jharkhand|KA:Karnataka|KL:Kerala|MP:Madhya Pradesh|MH:Maharashtra|MN:Manipur|ML:Meghalaya|MZ:Mizoram|NL:Nagaland|OR:Odisha|PB:Punjab|RJ:Rajasthan|SK:Sikkim|TN:Tamil Nadu|TG:Telangana|TR:Tripura|UP:Uttar Pradesh|UT:Uttarakhand|WB:West Bengal|AN:Andaman and Nicobar Islands|CH:Chandigarh|DH:Dadra and Nagar Haveli and Daman and Diu|DL:Delhi|JK:Jammu and Kashmir|LA:Ladakh|LD:Lakshadweep|PY:Puducherry')],
+    PK: ['Pakistan', 'باكستان', 'PKR', 'Rs', '92', /^3\d{9}$/, '0300 1234567', 18, ['Province', 'الإقليم'], RG('PB:Punjab|SD:Sindh|KP:Khyber Pakhtunkhwa|BA:Balochistan|IS:Islamabad Capital Territory|GB:Gilgit-Baltistan|JK:Azad Kashmir')],
+    BD: ['Bangladesh', 'بنغلاديش', 'BDT', '৳', '880', /^1[3-9]\d{8}$/, '01712 345678', 15, ['Division', 'القسم'], RG('BAR:Barishal|CTG:Chattogram|DHK:Dhaka|KHU:Khulna|MYM:Mymensingh|RAJ:Rajshahi|RAN:Rangpur|SYL:Sylhet')],
+    LK: ['Sri Lanka', 'سريلانكا', 'LKR', 'Rs', '94', /^7\d{8}$/, '071 234 5678', 18, ['Province', 'المقاطعة'], RG('WP:Western|CP:Central|SP:Southern|NP:Northern|EP:Eastern|NW:North Western|NC:North Central|UV:Uva|SG:Sabaragamuwa')],
+    NP: ['Nepal', 'نيبال', 'NPR', 'Rs', '977', /^9[78]\d{8}$/, '984 1234567', 13, ['Province', 'المقاطعة'], RG('KO:Koshi|MA:Madhesh|BA:Bagmati|GA:Gandaki|LU:Lumbini|KA:Karnali|SU:Sudurpashchim')],
+    PH: ['Philippines', 'الفلبين', 'PHP', '₱', '63', /^9\d{9}$/, '0917 123 4567', 12, ['Region', 'المنطقة'], RG('NCR:Metro Manila|CAR:Cordillera|R1:Ilocos|R2:Cagayan Valley|R3:Central Luzon|R4A:Calabarzon|R4B:Mimaropa|R5:Bicol|R6:Western Visayas|R7:Central Visayas|R8:Eastern Visayas|R9:Zamboanga Peninsula|R10:Northern Mindanao|R11:Davao|R12:Soccsksargen|R13:Caraga|BAR:Bangsamoro')],
+    GB: ['United Kingdom', 'المملكة المتحدة', 'GBP', '£', '44', /^7\d{9}$/, '07400 123456', 20, ['Nation', 'البلد'], RG('ENG:England|SCT:Scotland|WLS:Wales|NIR:Northern Ireland')],
+    US: ['United States', 'الولايات المتحدة', 'USD', '$', '1', /^[2-9]\d{9}$/, '(201) 555-0123', 0, ['State', 'الولاية'], RG('AL:Alabama|AK:Alaska|AZ:Arizona|AR:Arkansas|CA:California|CO:Colorado|CT:Connecticut|DE:Delaware|DC:District of Columbia|FL:Florida|GA:Georgia|HI:Hawaii|ID:Idaho|IL:Illinois|IN:Indiana|IA:Iowa|KS:Kansas|KY:Kentucky|LA:Louisiana|ME:Maine|MD:Maryland|MA:Massachusetts|MI:Michigan|MN:Minnesota|MS:Mississippi|MO:Missouri|MT:Montana|NE:Nebraska|NV:Nevada|NH:New Hampshire|NJ:New Jersey|NM:New Mexico|NY:New York|NC:North Carolina|ND:North Dakota|OH:Ohio|OK:Oklahoma|OR:Oregon|PA:Pennsylvania|RI:Rhode Island|SC:South Carolina|SD:South Dakota|TN:Tennessee|TX:Texas|UT:Utah|VT:Vermont|VA:Virginia|WA:Washington|WV:West Virginia|WI:Wisconsin|WY:Wyoming')]
+  };
+  const ctry = cc => COUNTRIES[String(cc || '').toUpperCase()] || null;
+  const countryInfo = cc => { const c = ctry(cc); return c ? { code: String(cc).toUpperCase(), en: c[0], ar: c[1], cur: c[2], sym: c[3], dial: c[4], ex: c[6], vat: c[7], rw: c[8], regions: c[9] } : null; };
+  const regionsOf = cc => { const c = ctry(cc); return c ? c[9] : []; };
+  /* the visitor's country from the device (no network): time zone first, then the browser language — the website may also ask the gateway */
+  const TZ = { 'Asia/Dubai': 'AE', 'Asia/Riyadh': 'SA', 'Asia/Kuwait': 'KW', 'Asia/Qatar': 'QA', 'Asia/Bahrain': 'BH', 'Asia/Muscat': 'OM', 'Africa/Cairo': 'EG', 'Asia/Amman': 'JO', 'Asia/Kolkata': 'IN', 'Asia/Calcutta': 'IN', 'Asia/Karachi': 'PK', 'Asia/Dhaka': 'BD', 'Asia/Colombo': 'LK', 'Asia/Kathmandu': 'NP', 'Asia/Katmandu': 'NP', 'Asia/Manila': 'PH', 'Europe/London': 'GB' };
+  function guessCountry() {
+    try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; if (TZ[z]) return TZ[z]; if (/^America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Detroit|Boise|Indiana|Kentucky|North_Dakota)/.test(z) || z === 'Pacific/Honolulu') return 'US'; } catch (e) {}
+    try { const ls = (typeof navigator !== 'undefined' && (navigator.languages || [navigator.language])) || []; for (const l of ls) { const m = /[-_]([A-Za-z]{2})$/.exec(String(l || '')); if (m && ctry(m[1])) return m[1].toUpperCase(); } } catch (e) {}
+    return '';
+  }
+  /* the countries a catalogue serves: [{c, cur, vat, fx, del, codFee, codMax}] — an old catalogue = its own country only */
+  const served = cat => { const t = cat && cat.shop && cat.shop.cty; return t && Array.isArray(t.list) && t.list.length ? t.list : [{ c: (t && t.base) || 'AE' }]; };
+  const baseOf = cat => { const t = cat && cat.shop && cat.shop.cty; return (t && t.base) || 'AE'; };
+  /* the catalogue as a customer in country cc sees it: that country's prices, currency, VAT, delivery and COD rules;
+     products without a price for that country are left out. The base country keeps the catalogue as it is. */
+  function localize(cat, cc) {
+    if (!cat || !cat.shop) return cat; const base = baseOf(cat); cc = String(cc || base).toUpperCase();
+    const e = served(cat).find(x => x.c === cc); if (!e) return null;
+    const sh = Object.assign({}, cat.shop, { cc, base }); const ci = countryInfo(cc);
+    if (e.cur) sh.cur = e.cur; if (e.vat != null && e.vat !== '') sh.vatS = num(e.vat); else if (ci && cc !== base) sh.vatS = ci.vat;
+    if (cc !== base) { sh.fx = num(e.fx); if (e.del) sh.del = Object.assign({}, cat.shop.del || {}, e.del); sh.codFee = num(e.codFee); sh.codMax = num(e.codMax); }
+    const inC = i => !(Array.isArray(i.oc) && i.oc.length) || i.oc.includes(cc);
+    const items = cc === base ? (cat.items || []).filter(inC) : (cat.items || []).filter(inC).map(i => { const p = num(i.pc && i.pc[cc]); if (!(p > 0)) return null; const x = Object.assign({}, i, { p }); const w = num(i.pw && i.pw[cc]); if (w > p) x.w = w; else delete x.w; return x; }).filter(Boolean);
+    return Object.assign({}, cat, { shop: sh, items });
+  }
+
   /* ---------- helpers ---------- */
   const slug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9؀-ۿ]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
   /* UAE numbers: 05x / 5x / 9715x / +9715x → 9715xxxxxxxx; other countries keep their digits */
-  function phone(p) {
-    let d = String(p || '').replace(/[^\d+]/g, ''); if (d.startsWith('+')) d = d.slice(1); if (d.startsWith('00')) d = d.slice(2);
+  /* with a country (cc): national numbers get that country's code (0 10 1234 5678 in Egypt → 201012345678) */
+  function phone(p, cc) {
+    const raw = String(p || '').trim(); let d = raw.replace(/[^\d+]/g, ''); const intl = d.startsWith('+') || d.startsWith('00'); if (d.startsWith('+')) d = d.slice(1); if (d.startsWith('00')) d = d.slice(2);
+    const c = cc && String(cc).toUpperCase() !== 'AE' ? ctry(cc) : null;
+    if (c) { if (intl) return d; const dial = c[4], mob = c[5]; if (d.startsWith(dial) && mob.test(d.slice(dial.length))) return d; const n = dial === '1' ? d.replace(/^1(?=\d{10}$)/, '') : d.replace(/^0+/, ''); return dial + n; }
     if (/^0?5\d{8}$/.test(d)) d = '971' + d.replace(/^0/, ''); else if (/^0\d{8}$/.test(d)) d = '971' + d.slice(1);
     return d;
   }
-  const phoneOk = p => /^\d{8,15}$/.test(phone(p)) && (!phone(p).startsWith('971') || /^971(5\d{8}|[2-9]\d{7})$/.test(phone(p)));
+  const phoneOk = (p, cc) => { const d = phone(p, cc), c = cc ? ctry(cc) : null;
+    if (c && String(cc).toUpperCase() !== 'AE') return d.startsWith(c[4]) && c[5].test(d.slice(c[4].length));
+    return /^\d{8,15}$/.test(d) && (!d.startsWith('971') || /^971(5\d{8}|[2-9]\d{7})$/.test(d)); };
   const emailOk = e => !e || /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']{2,}$/.test(String(e).trim());
   /* SHA-256 → hex (browser: crypto.subtle · Node: crypto) */
   async function sha256(s) {
@@ -134,15 +186,24 @@
     sellers.forEach(x => { x.k = items.filter(i => i.sc === x.c).length; });
     return { cats, items, sellers };
   }
+  /* the countries the shop serves, for the catalogue: base first (its rules are the main settings), then the others with their own */
+  function ctyList(set) {
+    const CS = (set && set.countries) || {}, base = String(CS.base || 'AE').toUpperCase(), on = [base].concat((CS.on || []).map(x => String(x).toUpperCase()).filter(x => x !== base && ctry(x)));
+    return on.map(c => { const ci = countryInfo(c) || {}, k = (CS.c || {})[c] || {};
+      if (c === base) return { c, cur: (set && set.currency) || ci.cur || 'AED', vat: k.vat != null && k.vat !== '' ? num(k.vat) : (ci.vat != null ? ci.vat : 5) };
+      return { c, cur: k.cur || ci.cur, vat: k.vat != null && k.vat !== '' ? num(k.vat) : ci.vat, fx: num(k.rate), codFee: num(k.codFee), codMax: num(k.codMax), del: { fee: num(k.fee), free: num(k.free), min: num(k.min), em: k.rf || {} } }; });
+  }
   async function buildCatalog(o) {
     const set = o.set, I = new Map((o.items || []).map(i => [i.code, i])), ver = o.ver || new Date().toISOString(), SL = new Map((o.sellers || []).filter(x => x.status === 'approved').map(x => [x.code, x]));
     const cats = (o.cats || []).filter(c => c.active).sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)).map(c => ({ c: c.code, en: c.name, ar: c.nameAr || '', p: c.parent || '', i: c.icon || '' }));
-    const items = [];
+    const items = [], CS = set.countries || {}, CTB = String(CS.base || 'AE').toUpperCase(), CTY = ctyList(set);
     (o.products || []).filter(p => p.published).forEach(p => { const it = I.get(p.code); if (!it || it.active === false) return;
       if (p.sellerCode && o.sellers && !SL.has(p.sellerCode)) return;   /* a suspended seller's products leave the website */
       const stock = it.kind !== 'service', bto = set.fulfil === 'order' || !!p.sellerCode, av = bto ? (p.available ? { st: 'in' } : { st: 'out', q: 0 }) : availability({ stock, backorder: p.backorder }, o.free ? o.free.get(p.code) : 0, set);
       const x = { c: p.code, s: p.slug || slug(p.name || it.name) || p.code, en: p.name || it.name, ar: p.nameAr || it.name_ar || '', cat: p.category, b: p.brand || '', p: r2(p.price), u: it.uom || '', v: it.vat || 'S', st: av.st, img: p.images.map(m => m.f || m.url).filter(Boolean) };
-      if (av.q != null) x.q = av.q; if (num(p.wasPrice) > num(p.price)) x.w = r2(p.wasPrice); if (p.minQty > 1) x.min = p.minQty; if (p.maxQty > 0) x.max = p.maxQty;
+      if (av.q != null) x.q = av.q; if (num(p.wasPrice) > num(p.price)) x.w = r2(p.wasPrice);
+      if (CTY.length > 1) { const pc = {}, pw = {}; CTY.forEach(c => { if (c.c === CTB) return; const v = num((p.prices || {})[c.c]); if (v > 0) { pc[c.c] = r2(v); const w = num((p.was || {})[c.c]); if (w > v) pw[c.c] = r2(w); } }); if (Object.keys(pc).length) x.pc = pc; if (Object.keys(pw).length) x.pw = pw;
+        /* sold only in some countries (a seller who chose where to sell) */ const oc = (p.only || []).filter(c => CTY.some(k => k.c === c)); if (oc.length && oc.length < CTY.length) x.oc = oc; } if (p.minQty > 1) x.min = p.minQty; if (p.maxQty > 0) x.max = p.maxQty;
       if (bto && num(p.leadDays) > 0) x.ld = num(p.leadDays);
       if (p.sellerCode) { x.sc = p.sellerCode; x.sl = (SL.get(p.sellerCode) || {}).name || ''; }
       if (p.featured) x.f = 1; if (p.badge) x.bd = p.badge; if (p.tags.length) x.t = p.tags; if (p.descEn) x.de = p.descEn; if (p.descAr) x.da = p.descAr; if (p.specs.length) x.sp = p.specs; x.o = p.sort || 0;
@@ -152,7 +213,7 @@
     const coupons = []; for (const c of (o.coupons || []).filter(c => c.active)) coupons.push({ h: await couponHash(c.code, set.shopKey), k: c.kind, v: c.value, m: c.minOrder || 0, f: c.from || '', t: c.to || '' });
     const res = { v: 1, ver, at: ver, shop: { mode: live ? 'live' : 'whatsapp', api: live ? set.apiUrl : '', name: set.shopName, ar: set.shopNameAr, key: set.shopKey, cur: set.currency || 'AED', vatIncl: true, prefix: set.orderPrefix || 'W', phone: set.phone, wa: set.whatsapp, email: set.email, color: set.color, logo: set.logo, hero: set.hero || {}, policies: set.policies || {},
         ful: set.fulfil === 'order' ? 'order' : 'stock', pay: pays, card: set.cardProvider || '', acc: live ? (set.accounts || 'optional') : 'off', accAppr: set.accApprove === 'manual' ? 'manual' : 'auto', bank: pays.includes('bank') ? set.bankDetails : '', codFee: num(set.codFee), codMax: num(set.codMax),
-        del: { fee: num(set.deliveryFee), free: num(set.freeOver), min: num(set.minOrder), em: set.emirateFees || {}, slots: set.slots || [], lead: num(set.leadDays) || 1 } },
+        del: { fee: num(set.deliveryFee), free: num(set.freeOver), min: num(set.minOrder), em: set.emirateFees || {}, slots: set.slots || [], lead: num(set.leadDays) || 1 }, cty: { base: CTB, list: CTY } },
       cats, items, coupons };
     if (set.hero && set.hero.sample) { const smp = sampleCatalog(); res.cats = res.cats.concat(smp.cats.filter(c => !res.cats.some(x => x.c === c.c))); res.items = res.items.concat(smp.items); res.sample = 1; res._smpSellers = smp.sellers; }
     if (o.mkt) res.shop.mkt = o.mkt;   /* marketplace: open for sellers, terms version, payout methods, categories */
@@ -173,7 +234,9 @@
     const goods = r2(lines.reduce((s, l) => s + r2(l.qty * l.incl), 0));
     /* coupon: percent / amount off the goods, or free delivery */
     let off = 0, freeShip = false, cErr = '';
-    if (o.coupon) { const c = o.coupon; if (c.m && goods < c.m) cErr = 'min'; else if (c.k === 'pct') off = r2(goods * Math.min(100, num(c.v)) / 100); else if (c.k === 'amt') off = Math.min(goods, r2(num(c.v))); else if (c.k === 'ship') freeShip = true; }
+    const fx = sh.cc && sh.base && sh.cc !== sh.base ? num(sh.fx) : 1, inCur = v => fx > 0 ? r2(num(v) / fx) : 0;   /* coupon amounts are in the base currency */
+    if (o.coupon && fx <= 0 && (o.coupon.k === 'amt' || o.coupon.m)) cErr = 'country';
+    else if (o.coupon) { const c = Object.assign({}, o.coupon, { v: o.coupon.k === 'amt' ? inCur(o.coupon.v) : o.coupon.v, m: o.coupon.m ? inCur(o.coupon.m) : 0 }); if (c.m && goods < c.m) cErr = 'min'; else if (c.k === 'pct') off = r2(goods * Math.min(100, num(c.v)) / 100); else if (c.k === 'amt') off = Math.min(goods, r2(num(c.v))); else if (c.k === 'ship') freeShip = true; }
     /* coupon money is spread over the item lines (the last line takes the rounding) */
     if (off > 0 && goods > 0) { let left = off; lines.forEach((l, i) => { const g = r2(l.qty * l.incl), x = i === lines.length - 1 ? left : r2(off * g / goods); l.off = x; left = r2(left - x); }); }
     const em = o.emirate && d.em && d.em[o.emirate] != null && d.em[o.emirate] !== '' ? num(d.em[o.emirate]) : num(d.fee);
@@ -185,7 +248,7 @@
        is kept precise enough that qty × price gives that net again. */
     const all = lines.concat(charges); let net = 0, vat = 0; const G = new Map();
     all.forEach(l => { l.amount = r2(r2(l.qty * l.incl) - num(l.off)); const g = G.get(l.vat) || []; g.push(l); G.set(l.vat, g); });
-    G.forEach((g, cat) => { const pct = VAT[cat] || 0, tax = x => r2(x * pct / 100), pay = r2(g.reduce((x, l) => x + l.amount, 0)); let n = r2(pay * 100 / (100 + pct));
+    G.forEach((g, cat) => { const pct = cat === 'S' && sh.vatS != null ? num(sh.vatS) : (VAT[cat] || 0), tax = x => r2(x * pct / 100), pay = r2(g.reduce((x, l) => x + l.amount, 0)); let n = r2(pay * 100 / (100 + pct));
       for (const t of [n, r2(n - 0.01), r2(n + 0.01)]) if (r2(t + tax(t)) === pay) { n = t; break; }
       let left = n; g.forEach((l, i) => { const x = i === g.length - 1 ? left : r2(pay ? n * l.amount / pay : 0); left = r2(left - x); l.net = x; l.vatAmt = tax(x); l.price = Math.round(x / l.qty * 1e6) / 1e6; l.disc = 0; });
       net += n; vat += tax(n); });
@@ -200,10 +263,12 @@
      msg: what the website sent · cat: the catalogue (as published, version msg.ver if still kept, else today's)
      free: Map code → free stock now · coupons: Shop_Coupons rows (to find the code and count uses) */
   async function checkOrder(msg, cat, free, coupons, set) {
-    const E = [], W = [], m = msg || {}, c = m.customer || {}, a = m.address || {};
+    const E = [], W = [], m = msg || {}, c = m.customer || {}, a = m.address || {}, cc = String(a.country || baseOf(cat)).toUpperCase();
+    const lcat = localize(cat, cc); if (!lcat) { E.push('The shop does not deliver to ' + ((countryInfo(cc) || {}).en || cc)); cat = localize(cat, baseOf(cat)) || cat; } else cat = lcat;
+    const RGN = regionsOf(cc);
     if (!/^[A-Z0-9]{1,6}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(String(m.no || ''))) E.push('Order number is not valid');
-    if (!String(c.name || '').trim()) E.push('Customer name is missing'); if (!phoneOk(c.phone)) E.push('Phone number is not valid'); if (!emailOk(c.email)) E.push('E-mail is not valid');
-    if (!EMIRATES[a.emirate]) E.push('Emirate is missing'); if (!String(a.area || '').trim() || !String(a.line || '').trim()) E.push('Address is missing');
+    if (!String(c.name || '').trim()) E.push('Customer name is missing'); if (!phoneOk(c.phone, cc)) E.push('Phone number is not valid'); if (!emailOk(c.email)) E.push('E-mail is not valid');
+    if (RGN.length ? !RGN.some(r => r[0] === a.emirate) : !String(a.emirate || '').trim()) E.push(((countryInfo(cc) || {}).rw || ['Emirate'])[0] + ' is missing'); if (!String(a.area || '').trim() || !String(a.line || '').trim()) E.push('Address is missing');
     if (!PAY[m.pay]) E.push('Payment method is missing');
     let cp = null, cRow = null;
     if (m.coupon) { const h = await couponHash(m.coupon, set.shopKey), today = String(m.at || new Date().toISOString()).slice(0, 10);
@@ -213,7 +278,7 @@
       if (cRow) cp = { k: cRow.kind, v: cRow.value, m: cRow.minOrder, h }; }
     const q = quote(m.cart, cat, { emirate: a.emirate, pay: m.pay, coupon: cp });
     q.errors.forEach(x => { if (x.e === 'gone') E.push('Item ' + x.code + ' is no longer sold'); else if (x.e === 'min') E.push(x.code + ': at least ' + x.n); else if (x.e === 'max') E.push(x.code + ': at most ' + x.n); else if (x.e === 'minOrder') E.push('Below the minimum order of ' + x.n); else if (x.e === 'codMax') E.push('Cash on delivery is allowed up to ' + x.n); else if (x.e === 'pay') E.push('This payment method is not offered'); });
-    if (q.couponError) W.push('Coupon minimum order not reached — not applied');
+    if (q.couponError) W.push(q.couponError === 'country' ? 'Coupon works in the base country only — not applied' : 'Coupon minimum order not reached — not applied');
     if (!q.lines.some(l => l.stock)) E.push('The order has no items');
     /* stock now (not as the website showed it) */
     const short = []; const need = new Map(); q.lines.filter(l => l.code).forEach(l => need.set(l.code, r3((need.get(l.code) || 0) + l.qty)));
@@ -221,7 +286,7 @@
     need.forEach((n, code) => { const it = I.get(code) || {}; if (it.sc) { if (it.st === 'out') E.push((it.en || code) + ' is not available at the moment'); return; }   /* seller items: the seller holds the stock */
       if (!free && it.st === 'out') E.push((it.en || code) + ' is not available at the moment'); if (it.st === 'pre') return; const f = num(free && free.get ? free.get(code) : 0); if (free && f < n - 0.0005) short.push({ code, need: n, free: Math.max(0, f) }); });
     if (Math.abs(num(m.total) - q.total) > 0.009) W.push('The website showed ' + r2(num(m.total)).toFixed(2) + ', ORBIT works out ' + q.total.toFixed(2) + ' — ORBIT\'s total is used');
-    return { ok: !E.length, errors: E, warnings: W, quote: q, short, coupon: cRow };
+    return { ok: !E.length, errors: E, warnings: W, quote: q, short, coupon: cRow, country: cc, cur: cat.shop.cur, fx: cc !== baseOf(cat) ? num(cat.shop.fx) : 1, base: baseOf(cat) };
   }
 
   /* ---------- buy to order (no stock): web orders → purchase orders to each product's supplier ----------
@@ -279,17 +344,17 @@
     deliveryFee: num(r.deliveryfee), freeOver: num(r.freeover), minOrder: num(r.minorder), codFee: num(r.codfee), codMax: num(r.codmax), lowStock: r.lowstock === '' || r.lowstock == null ? 5 : num(r.lowstock), unpaidDays: r.unpaiddays === '' || r.unpaiddays == null ? 3 : num(r.unpaiddays), leadDays: r.leaddays === '' || r.leaddays == null ? 1 : num(r.leaddays),
     bankDetails: r.bankdetails || '', emirateFees: J(r.emiratefees, {}), policies: J(r.policies, {}), priceHistory: J(r.pricehistory, []), hero: J(r.hero, {}), connection: r.connection === 'flow' ? 'flow' : 'none', setup: J(r.setup, {}),
     accounts: ['off', 'optional', 'required'].includes(r.accounts) ? r.accounts : 'optional', accApprove: r.accapprove === 'manual' ? 'manual' : 'auto',
-    fulfil: r.fulfil === 'order' ? 'order' : r.fulfil === 'stock' ? 'stock' : '', market: r.market || '', costAccount: r.costaccount || '', poMode: r.pomode === 'draft' ? 'draft' : 'approved', mailPo: r.mailpo !== '0' }; };
+    fulfil: r.fulfil === 'order' ? 'order' : r.fulfil === 'stock' ? 'stock' : '', market: r.market || '', costAccount: r.costaccount || '', poMode: r.pomode === 'draft' ? 'draft' : 'approved', mailPo: r.mailpo !== '0', countries: J(r.countries, {}) }; };
   const setToFields = s => ({ Title: s.shopName, ShopName: s.shopName, ShopNameAr: s.shopNameAr || '', ShopKey: s.shopKey, ApiUrl: s.apiUrl || '', SiteUrl: s.siteUrl || '', Currency: s.currency || 'AED', OrderPrefix: s.orderPrefix || 'W', Wh: s.wh || '', Salesperson: s.salesperson || '', PayMethods: (s.payMethods || []).join(','), CardProvider: s.cardProvider || '',
     AccCard: s.accCard || '', AccBank: s.accBank || '', AccCash: s.accCash || '', Phone: s.phone || '', Whatsapp: s.whatsapp || '', Email: s.email || '', Color: s.color || '', Logo: s.logo || '', AutoConfirm: s.autoConfirm ? '1' : '0', HoldUnpaid: s.holdUnpaid ? '1' : '0', StockShow: s.stockShow || 'low', EmailCustomer: s.emailCustomer ? '1' : '0', LiveLocation: s.liveLocation ? '1' : '0', Slots: (s.slots || []).join(','),
-    DeliveryFee: num(s.deliveryFee), FreeOver: num(s.freeOver), MinOrder: num(s.minOrder), CodFee: num(s.codFee), CodMax: num(s.codMax), LowStock: num(s.lowStock), UnpaidDays: num(s.unpaidDays), LeadDays: num(s.leadDays), BankDetails: s.bankDetails || '', EmirateFees: JSON.stringify(s.emirateFees || {}), Policies: JSON.stringify(s.policies || {}), Hero: JSON.stringify(s.hero || {}), Connection: s.connection === 'flow' ? 'flow' : 'none', Setup: JSON.stringify(s.setup || {}), Accounts: s.accounts || 'optional', AccApprove: s.accApprove === 'manual' ? 'manual' : 'auto', Fulfil: s.fulfil === 'order' ? 'order' : 'stock', CostAccount: s.costAccount || '', PoMode: s.poMode === 'draft' ? 'draft' : 'approved', MailPo: s.mailPo === false ? '0' : '1' });
+    DeliveryFee: num(s.deliveryFee), FreeOver: num(s.freeOver), MinOrder: num(s.minOrder), CodFee: num(s.codFee), CodMax: num(s.codMax), LowStock: num(s.lowStock), UnpaidDays: num(s.unpaidDays), LeadDays: num(s.leadDays), BankDetails: s.bankDetails || '', EmirateFees: JSON.stringify(s.emirateFees || {}), Policies: JSON.stringify(s.policies || {}), Hero: JSON.stringify(s.hero || {}), Connection: s.connection === 'flow' ? 'flow' : 'none', Setup: JSON.stringify(s.setup || {}), Accounts: s.accounts || 'optional', AccApprove: s.accApprove === 'manual' ? 'manual' : 'auto', Fulfil: s.fulfil === 'order' ? 'order' : 'stock', CostAccount: s.costAccount || '', PoMode: s.poMode === 'draft' ? 'draft' : 'approved', MailPo: s.mailPo === false ? '0' : '1', Countries: JSON.stringify(s.countries || {}) });
   const catFromRow = r => ({ id: Number(r.id), code: String(r.code || slug(r.title)), name: r.title || '', nameAr: r.namear || '', parent: r.parent || '', icon: r.icon || '', active: r.active !== '0', sort: num(r.sort) });
   const prodFromRow = r => ({ id: Number(r.id), code: String(r.itemcode || ''), name: r.title || '', published: yes(r.published), slug: r.slug || '', nameAr: r.namear || '', category: r.category || '', brand: r.brand || '', tags: csv(r.tags), badge: r.badge || '', featured: yes(r.featured), backorder: yes(r.backorder),
     price: num(r.price), wasPrice: num(r.wasprice), minQty: num(r.minqty), maxQty: num(r.maxqty), sort: num(r.sort), weight: num(r.weight), descEn: r.descen || '', descAr: r.descar || '', images: J(r.images, []), specs: J(r.specs, []),
-    supplierId: String(r.supplierid || ''), supplierName: r.suppliername || '', supplierSku: r.suppliersku || '', dropShip: yes(r.dropship), available: r.available !== '0', cost: num(r.cost), leadDays: num(r.leaddays), sellerCode: String(r.sellercode || '') });
+    supplierId: String(r.supplierid || ''), supplierName: r.suppliername || '', supplierSku: r.suppliersku || '', dropShip: yes(r.dropship), available: r.available !== '0', cost: num(r.cost), leadDays: num(r.leaddays), sellerCode: String(r.sellercode || ''), only: ((J(r.countryprices, {}) || {}).o || []).map(x => String(x).toUpperCase()), prices: (J(r.countryprices, {}) || {}).p || {}, was: (J(r.countryprices, {}) || {}).w || {} });
   const prodToFields = p => ({ Title: p.name, ItemCode: p.code, Published: p.published ? '1' : '0', Slug: p.slug || slug(p.name) || p.code, NameAr: p.nameAr || '', Category: p.category || '', Brand: p.brand || '', Tags: (p.tags || []).join(', '), Badge: p.badge || '', Featured: p.featured ? '1' : '0', Backorder: p.backorder ? '1' : '0',
     Price: r2(num(p.price)), WasPrice: r2(num(p.wasPrice)), MinQty: num(p.minQty), MaxQty: num(p.maxQty), Sort: num(p.sort), Weight: num(p.weight), DescEn: p.descEn || '', DescAr: p.descAr || '', Images: JSON.stringify(p.images || []), Specs: JSON.stringify(p.specs || []),
-    SupplierId: String(p.supplierId || ''), SupplierName: p.supplierName || '', SupplierSku: p.supplierSku || '', DropShip: p.dropShip ? '1' : '0', Available: p.available === false ? '0' : '1', Cost: r2(num(p.cost)), LeadDays: num(p.leadDays), SellerCode: p.sellerCode || '' });
+    SupplierId: String(p.supplierId || ''), SupplierName: p.supplierName || '', SupplierSku: p.supplierSku || '', DropShip: p.dropShip ? '1' : '0', Available: p.available === false ? '0' : '1', Cost: r2(num(p.cost)), LeadDays: num(p.leadDays), SellerCode: p.sellerCode || '', CountryPrices: JSON.stringify(Object.assign({ p: p.prices || {}, w: p.was || {} }, (p.only || []).length ? { o: p.only } : {})) });
   const cpnFromRow = r => ({ id: Number(r.id), code: String(r.code || r.title || '').toUpperCase(), kind: r.kind || 'pct', from: String(r.validfrom || '').slice(0, 10), to: String(r.validto || '').slice(0, 10), active: r.active !== '0', value: num(r.value), minOrder: num(r.minorder), maxUses: num(r.maxuses), used: num(r.used) });
   const ordFromRow = r => ({ id: Number(r.id), no: r.orderno || r.title || '', trackId: r.trackid || '', status: r.status || 'review', placedAt: r.placedat || '', lang: r.lang || 'en', customerId: String(r.customerid || ''), customer: r.customername || '', phone: r.phone || '', email: r.email || '', emirate: r.emirate || '', area: r.area || '',
     payMethod: r.paymethod || 'cod', payStatus: r.paystatus || '', payRef: r.payref || '', coupon: r.coupon || '', soId: String(r.soid || ''), soNo: r.sono || '', dnNo: r.dnno || '', invId: String(r.invid || ''), rcpNo: r.rcpno || '', driver: r.driver || '', vehicle: r.vehicle || '', deliveryDate: String(r.deliverydate || '').slice(0, 10), slot: r.slot || '', catVer: r.catver || '', proof: r.proof || '', refund: r.refund || '',
@@ -327,12 +392,12 @@
   function summary(orders, from, to) {
     const live = (orders || []).filter(o => o.status !== 'cancelled' && (!from || String(o.placedAt).slice(0, 10) >= from) && (!to || String(o.placedAt).slice(0, 10) <= to));
     const by = k => { const m = {}; live.forEach(o => { const x = o[k] || '—'; m[x] = m[x] || { n: 0, v: 0 }; m[x].n++; m[x].v = r2(m[x].v + o.total); }); return m; };
-    const prods = {}; live.forEach(o => (o.lines || []).filter(l => l.code).forEach(l => { const p = prods[l.code] = prods[l.code] || { name: l.description, q: 0, v: 0 }; p.q = r3(p.q + l.qty); p.v = r2(p.v + num(l.net) + num(l.vatAmt)); }));
-    const sales = r2(live.reduce((s, o) => s + o.total, 0));
+    const prods = {}; live.forEach(o => (o.lines || []).filter(l => l.code).forEach(l => { const p = prods[l.code] = prods[l.code] || { name: l.description, q: 0, v: 0 }; p.q = r3(p.q + l.qty); p.v = r2(p.v + (num(l.net) + num(l.vatAmt)) * (num((o.checks || {}).fx) || 1)); }));
+    const sales = r2(live.reduce((s, o) => s + num(o.total) * (num((o.checks || {}).fx) || 1), 0));   /* orders from other countries count at their booking rate */
     return { orders: live.length, sales, aov: live.length ? r2(sales / live.length) : 0, byPay: by('payMethod'), byEmirate: by('emirate'), byStatus: by('status'), products: Object.entries(prods).map(([code, p]) => Object.assign({ code }, p)).sort((a, b) => b.v - a.v) };
   }
 
-  return { r2, r3, r4, num, J, lc, VAT, LISTS, LIST_NAMES: Object.keys(LISTS), STATUS, STEPS, NEXT, canGo, sourcingGroups, poLinesFor, orderDrop, marginOf, ACC_STATUS, accFromRow, CANCELLABLE_BY_CUSTOMER, PAY, PAY_STATUS, EMIRATES, TL,
+  return { r2, r3, r4, num, J, lc, VAT, LISTS, LIST_NAMES: Object.keys(LISTS), STATUS, STEPS, NEXT, canGo, sourcingGroups, poLinesFor, orderDrop, marginOf, ACC_STATUS, accFromRow, CANCELLABLE_BY_CUSTOMER, PAY, PAY_STATUS, EMIRATES, TL, COUNTRIES, countryInfo, regionsOf, guessCountry, localize, served, baseOf, ctyList,
     slug, phone, phoneOk, emailOk, sha256, sha256js, trackId, couponHash, newOrderNo, exVat, availability, buildCatalog, quote, checkOrder, trackDoc, tl, tlOf, keepPrices, catalogAt, summary, orderCode, parseOrderCode,
     setFromRow, setToFields, catFromRow, prodFromRow, prodToFields, cpnFromRow, ordFromRow, inboxFromRow, version: '1.0.0' };
 });

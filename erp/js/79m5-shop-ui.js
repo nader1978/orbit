@@ -445,7 +445,7 @@
   function beep() { try { const C = window.AudioContext || window.webkitAudioContext, a = new C(), t = a.currentTime; [880, 1175].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.0001, t + i * 0.18); g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.18 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.16); o.start(t + i * 0.18); o.stop(t + i * 0.18 + 0.17); }); setTimeout(() => a.close(), 800); } catch (e) {} }
   async function alertOwner(list) {
     const title = list.length === 1 ? '🛒 New web order ' + list[0].no : '🛒 ' + list.length + ' new web orders', body = list.slice(0, 4).map(o => o.no + (o.name ? ' · ' + o.name : '') + (o.n ? ' · ' + o.n + ' item(s)' : '') + (o.pay ? ' · ' + o.pay.toUpperCase() : '')).join('\n');
-    toast(title, 'success'); if (!alertsOn()) return; beep(); try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (e) {}
+    if (!alertsOn()) return; beep(); try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (e) {}
     const opt = { body, tag: 'orbit-shop-orders', renotify: true, icon: 'icons/orbit-192.png', badge: 'icons/orbit-192.png', data: { view: 'shop' } };
     try { const r = await alertReg(); if (r && r.showNotification) { await (await navigator.serviceWorker.ready).showNotification(title, opt); return; } } catch (e) {}
     try { const n = new Notification(title, opt); n.onclick = () => { window.focus(); openShop(); n.close(); }; } catch (e) {}

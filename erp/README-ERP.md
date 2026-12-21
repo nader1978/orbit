@@ -32,6 +32,9 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 577 — Mobile app: 🔑 Check token access
+- Online Shop → Settings → Connection → 📱 Mobile app → **🔑 Check token access** tests the GitHub token step by step (repository, Contents read/write, Actions, build workflow present) and says which permission is missing. GitHub errors now name the step that failed.
+
 ## Build 576 — The online shop as a mobile app (Android & iPhone)
 - The shop website and the seller page can be installed as apps: an “Install the app” button on Android / computers, “Share → Add to Home Screen” instructions on iPhone. The app name, colour and icon come from Online Shop → Settings (shop name, colour, logo); pages already seen work offline (shop/sw.js, shop/js/shop-app.js).
 - Store apps: the new folder **shop-app** is a Capacitor project that GitHub builds (no Mac needed): Android (.apk test build, .aab for Google Play) and iPhone (TestFlight / App Store). Put it in its own private repository (shop-app); see shop-app/README.md for the Google and Apple accounts and the secrets.

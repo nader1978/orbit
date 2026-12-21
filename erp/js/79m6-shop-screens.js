@@ -172,6 +172,18 @@
       async apBump(t, v, d) { const p = String(str(v.apVer) || '1.0.0').split('.').map(x => Number(x) || 0); while (p.length < 3) p.push(0); p[2]++; v.apVer = p.slice(0, 3).join('.'); v.apBuild = String(Math.round(num(v.apBuild)) + 1); render(); toast('New version ' + v.apVer + ' (build ' + v.apBuild + ') — 🚀 Send to GitHub & build when ready', 'info'); },
       async apAlerts(t, v) { try { const on = await U.setAlerts(t.dataset.on === '1'); toast(on ? '🔔 New-order alerts are on for this device' : '🔕 Alerts off for this device', 'success'); } catch (e) { toast(e.message, 'warn'); } render(); },
       async apAlertTest(t, v) { await U.alertOwner([{ no: 'TEST-0001', name: 'Test customer', n: 2, pay: 'cod' }]); },
+      async apCheck(t, v, d) {
+        const { a } = appFromV(v, d.set), c = U.ghCfg() || {}, out = [], ok = (x, m) => out.push((x ? '✅ ' : '❌ ') + m);
+        v.apRes = 'Checking…'; render();
+        let repo = null; try { repo = await ghRepoApi(a.repo, 'GET', ''); ok(!!repo, repo ? 'Repository ' + repo.full_name + ' found (' + (repo.private ? 'private' : 'public') + ')' : 'Repository ' + c.owner + '/' + a.repo + ' not visible to this token — add it under the token\'s Repository access'); } catch (e) { ok(false, e.message); }
+        if (repo) {
+          ok(!!(repo.permissions && repo.permissions.push), 'Write access to the repository' + (repo.permissions && repo.permissions.push ? '' : ' — set Contents: Read and write'));
+          try { const f = await ghRepoApi(a.repo, 'GET', '/contents/app.json'); ok(!!f, f ? 'Contents: read (app.json found)' : 'app.json is missing — upload the files of SHOP_APP_repo_576.zip'); } catch (e) { ok(false, 'Contents: read — ' + e.message); }
+          try { await ghRepoApi(a.repo, 'POST', '/git/blobs', { content: 'b3JiaXQ=', encoding: 'base64' }); ok(true, 'Contents: write'); } catch (e) { ok(false, 'Contents: write — set Contents to "Read and write"' + (e.status === 409 ? ' (or the repository is empty — upload the files first)' : '')); }
+          try { const w = await ghRepoApi(a.repo, 'GET', '/actions/workflows'); const has = ((w && w.workflows) || []).some(x => /build-app\.yml$/.test(x.path)); ok(true, 'Actions: read'); ok(has, has ? 'Build workflow found (.github/workflows/build-app.yml)' : 'The .github/workflows folder is missing — GitHub\'s web upload often skips hidden folders; add build-app.yml with Add file → Create new file'); } catch (e) { ok(false, 'Actions: read — set Actions to "Read and write"'); }
+        }
+        v.apRes = out.map(esc).join('<br>') + '<br><small>Token in this browser: ' + esc((c.token || '').slice(0, 15)) + '… · owner ' + esc(c.owner || '?') + ' — if you made a new token, paste it in the GitHub card above and press 💾 Save & test.</small>'; render();
+      },
       async apRuns(t, v, d) { const { a } = appFromV(v, d.set); try { await appRuns(v, a); v.apRes = ''; } catch (e) { v.apRes = '⚠ ' + esc(e.message); } render(); },
       async apSend(t, v, d) {
         const { a, bad } = appFromV(v, d.set); if (bad.length) return toast('Check: ' + bad.join(' · '), 'warn'); if (v.apBusy) return; const old = d.set.app || {};
@@ -191,7 +203,7 @@
           else { const cm = await ghRepoApi(a.repo, 'POST', '/git/commits', { message: 'App ' + a.version + ' (' + a.build + ') from ORBIT · ' + me(), tree: tree.sha, parents: [ref.object.sha] }); await ghRepoApi(a.repo, 'PATCH', '/git/refs/heads/' + encodeURIComponent(branch), { sha: cm.sha }); }
           Object.assign(a, { sentAt: iso(), sentBy: me(), sentVer: a.version + ' (' + a.build + ')' }); await appSave(v, d, a);
           v.apRes = '✅ Sent — GitHub is building the Android and iPhone apps (about 10–20 minutes). <a href="https://github.com/' + esc(c.owner) + '/' + esc(a.repo) + '/actions" target="_blank" rel="noopener">Follow the build ↗</a>';
-          setTimeout(() => appRuns(v, a).then(render).catch(() => {}), 8000); toast('🚀 App ' + a.version + ' sent to GitHub', 'success');
+          setTimeout(() => appRuns(v, a).then(() => { if (document.querySelector('#apIconImg')) render(); }).catch(() => {}), 8000); toast('🚀 App ' + a.version + ' sent to GitHub', 'success');
         } catch (e) { v.apRes = '⚠ ' + esc(e.message); toast(e.message, 'error'); } finally { v.apBusy = 0; render(); }
       },
       async ghSave(t, v) { const c = { owner: str(v.ghOwner), repo: str(v.ghRepo).replace(/\.git$/, ''), branch: str(v.ghBranch) || 'main', path: str(v.ghPath).replace(/^\/+|\/+$/g, '') || 'erp/shop/data', token: str(v.ghToken) };
@@ -255,14 +267,14 @@
   }
   function appCard(v, d, set) {
     const a = appOf(set), c = U.ghCfg() || {}, on = U.ghOn();
-    if (!v.apInit) { v.apInit = 1; Object.assign(v, { apName: a.name, apShort: a.shortName, apId: a.id, apUrl: a.url, apVer: a.version, apBuild: String(a.build), apRepo: a.repo }); appIcon(set).then(u => { v.apIcon = u; render(); }); }
+    if (!v.apInit) { v.apInit = 1; Object.assign(v, { apName: a.name, apShort: a.shortName, apId: a.id, apUrl: a.url, apVer: a.version, apBuild: String(a.build), apRepo: a.repo }); appIcon(set).then(u => { v.apIcon = u; const im = document.querySelector('#apIconImg'); if (im) { im.src = u; im.style.background = 'none'; } }); }   /* only the picture changes — never a redraw of whatever screen is open by then */
     const firstSent = !!a.sentAt, repoUrl = c.owner ? 'https://github.com/' + encodeURIComponent(c.owner) + '/' + encodeURIComponent(str(v.apRepo) || 'shop-app') : '';
     return H.card('📱 Mobile app — Android & iPhone', `<style>.ap-top{display:flex;gap:16px;align-items:center;margin-bottom:12px}.ap-top img{width:84px;height:84px;border-radius:20px;box-shadow:0 6px 18px rgba(0,0,0,.15)}.ap-top b{font-size:16px}.ap-run{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--border,#e2e8f0);font-size:13px}</style>
-      <div class="ap-top">${v.apIcon ? `<img src="${v.apIcon}" alt="">` : '<div style="width:84px;height:84px;border-radius:20px;background:#e2e8f0"></div>'}<div><b>${esc(str(v.apName) || a.name)}</b><div class="mb-hint" style="margin:2px 0 0">Version ${esc(str(v.apVer))} (build ${esc(str(v.apBuild))}) · ${esc(str(v.apId))}${firstSent ? ` · last sent ${tm(a.sentAt)} by ${esc(uname(a.sentBy))} (${esc(a.sentVer)})` : ''}</div></div></div>
+      <div class="ap-top"><img id="apIconImg" alt="" src="${v.apIcon || 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}" style="${v.apIcon ? '' : 'background:#e2e8f0'}"><div><b>${esc(str(v.apName) || a.name)}</b><div class="mb-hint" style="margin:2px 0 0">Version ${esc(str(v.apVer))} (build ${esc(str(v.apBuild))}) · ${esc(str(v.apId))}${firstSent ? ` · last sent ${tm(a.sentAt)} by ${esc(uname(a.sentBy))} (${esc(a.sentVer)})` : ''}</div></div></div>
       <div class="mb-hint" style="line-height:1.6">Customers can already <b>install the shop</b> from the website (an “Install the app” button on Android, “Add to Home Screen” on iPhone) — free and with no store. For <b>Google Play</b> and the <b>App Store</b>: make a private GitHub repository <b>${esc(str(v.apRepo) || 'shop-app')}</b> with the files of the ORBIT app package (folder <b>shop-app</b>), then send the settings below — GitHub builds both apps. The icon is made from the shop logo and colour (Settings). The app shows the live website, so products and prices update without a new app version.</div>
       <div class="fin-row">${H.f('App name (store, max 30)', H.inp('apName'))}${H.f('Name under the icon (max 12)', H.inp('apShort'))}${H.f('App id — never change after the first store upload', H.inp('apId', { ph: 'net.company.shop' }))}</div>
       <div class="fin-row">${H.f('Shop address', H.inp('apUrl', { ph: 'https://shop.example.com/' }))}${H.f('Version', H.inp('apVer'))}${H.f('Build number', H.num('apBuild'))}${H.f('GitHub repository', H.inp('apRepo'))}</div>
-      <div class="mx-acts">${H.sbtn(v.apBusy ? '⏳ Sending…' : '🚀 Send to GitHub & build', 'apSend', '', 'p')}${H.sbtn('⬆ New version', 'apBump')}${H.sbtn('💾 Save', 'apSave')}${on && repoUrl ? `<a class="mx-sb" style="text-decoration:none" href="${repoUrl}/actions" target="_blank" rel="noopener">📥 Builds on GitHub ↗</a>` : ''}${on ? H.sbtn('🔄 Build status', 'apRuns') : ''}</div>
+      <div class="mx-acts">${H.sbtn(v.apBusy ? '⏳ Sending…' : '🚀 Send to GitHub & build', 'apSend', '', 'p')}${H.sbtn('⬆ New version', 'apBump')}${H.sbtn('💾 Save', 'apSave')}${on && repoUrl ? `<a class="mx-sb" style="text-decoration:none" href="${repoUrl}/actions" target="_blank" rel="noopener">📥 Builds on GitHub ↗</a>` : ''}${on ? H.sbtn('🔄 Build status', 'apRuns') + H.sbtn('🔑 Check token access', 'apCheck') : ''}</div>
       ${!on ? '<div class="mb-hint mb-bad">Fill in the GitHub card above first (owner and token) — the same token needs access to the app repository too (Contents and Actions: read and write).</div>' : ''}
       ${v.apRes ? `<div class="mb-hint">${v.apRes}</div>` : ''}
       <div class="ap-run" style="border-top:1px solid var(--border,#e2e8f0);margin-top:10px;padding-top:12px;flex-wrap:wrap"><b>👤 For you (the owner)</b><span class="mb-hint" style="margin:0;flex:1 1 260px">Install ORBIT on your phone (open ORBIT in Chrome / Safari → Install app / Add to Home Screen) and turn on new-order alerts there. ORBIT then checks the website every 2 minutes and rings with each new order. With the shop gateway, every new order is also e-mailed to the shop mailbox, so your phone alerts you even when ORBIT is closed.</span>
@@ -278,10 +290,11 @@
     return { a, bad };
   }
   async function appSave(v, d, a) { const s = Object.assign({}, d.set, { app: a }); await saveSet(s); d.set = s; }
+  const ghStep = (m, u) => m === 'GET' && u === '' ? 'reading the repository (Metadata)' : /^\/actions\/workflows\/.*dispatches/.test(u) ? 'starting the build (Actions: write)' : /^\/actions/.test(u) ? 'reading the builds (Actions: read)' : m === 'GET' ? 'reading files (Contents: read)' : 'writing files (Contents: write)';
   async function ghRepoApi(repo, method, url, body) { const c = U.ghCfg(); if (!U.ghOn()) throw new Error('Fill in the GitHub card first');
     const r = await fetch('https://api.github.com/repos/' + encodeURIComponent(c.owner) + '/' + encodeURIComponent(repo) + url, { method, headers: { Authorization: 'Bearer ' + c.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     if (r.status === 404 && method === 'GET') return null; if (r.status === 204) return {}; const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error('GitHub ' + r.status + (j.message ? ': ' + j.message : '') + (r.status === 401 || r.status === 403 || r.status === 404 ? ' — check that the repository ' + c.owner + '/' + repo + ' exists and the token may use it (Contents + Actions: read and write)' : '')); return j; }
+    if (!r.ok) { const e = new Error('GitHub ' + r.status + ' while ' + ghStep(method, url) + (j.message ? ': ' + j.message : '') + (r.status === 401 ? ' — the token is wrong or expired' : r.status === 403 || r.status === 404 ? ' — the token ' + (c.token || '').slice(0, 15) + '… (saved in this browser) needs this permission on ' + c.owner + '/' + repo : '')); e.status = r.status; throw e; } return j; }
   function ghRepoApiTest(repo) { return ghRepoApi(repo, 'GET', ''); }
   async function appRuns(v, a) { const j = await ghRepoApi(a.repo, 'GET', '/actions/runs?per_page=4'); v.apRunsList = ((j && j.workflow_runs) || []).map(r => ({ name: r.name, display_title: r.display_title, status: r.status, conclusion: r.conclusion, created_at: r.created_at, html_url: r.html_url })); }
   function ghCard(v) {

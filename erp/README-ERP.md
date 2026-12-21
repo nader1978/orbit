@@ -32,6 +32,13 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 576 — The online shop as a mobile app (Android & iPhone)
+- The shop website and the seller page can be installed as apps: an “Install the app” button on Android / computers, “Share → Add to Home Screen” instructions on iPhone. The app name, colour and icon come from Online Shop → Settings (shop name, colour, logo); pages already seen work offline (shop/sw.js, shop/js/shop-app.js).
+- Store apps: the new folder **shop-app** is a Capacitor project that GitHub builds (no Mac needed): Android (.apk test build, .aab for Google Play) and iPhone (TestFlight / App Store). Put it in its own private repository (shop-app); see shop-app/README.md for the Google and Apple accounts and the secrets.
+- Online Shop → Settings → Connection → **📱 Mobile app**: app name, name under the icon, app id, version and build; “🚀 Send to GitHub & build” writes app.json and the icon (made from the logo) to the repository and GitHub starts the builds; “⬆ New version”; build status.
+- Owner alerts: “Turn on new-order alerts on this device” (phone or computer) — ORBIT checks every 2 minutes and shows a notification with a sound for each new web order. The gateway (2.3.0) also e-mails every new order to the shop mailbox (or ORDER_ALERT_TO; ORDER_ALERTS=off to stop).
+- Shop website: the delivery line in the banner follows the visitor's country; the top bar fits small phones.
+
 ## Build 575 — The online shop sells in several countries
 - Online Shop → Settings → 🌍 Countries: choose the main country and tick the other countries you sell in. For each: VAT %, the rate to your currency (for the books), delivery fee, free-delivery amount, minimum order, COD fee / maximum and fees per region.
 - Products: a price (and a “was” price) for each extra country, in that country's currency. A product without a price for a country is not shown there.

@@ -1,0 +1,25 @@
+{
+  "name": "orbit-shop-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "ORBIT online shop as an Android and iPhone app (Capacitor). Settings come from app.json, which ORBIT writes.",
+  "scripts": {
+    "configure": "node scripts/configure.mjs",
+    "android": "node scripts/configure.mjs && npx cap add android && npx capacitor-assets generate --android && node scripts/native.mjs android && npx cap sync android",
+    "ios": "node scripts/configure.mjs && npx cap add ios && npx capacitor-assets generate --ios && node scripts/native.mjs ios && npx cap sync ios"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.7.1"
+  }
+}

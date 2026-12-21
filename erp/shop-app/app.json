@@ -1,0 +1,11 @@
+{
+  "name": "Online Shop",
+  "shortName": "Shop",
+  "id": "net.alnajjar.shop",
+  "url": "https://shop.alnajjar.net/",
+  "color": "#0f766e",
+  "background": "#ffffff",
+  "version": "1.0.0",
+  "build": 1,
+  "allow": ["checkout.stripe.com", "*.stripe.com", "secure.telr.com", "*.telr.com", "*.network.ae", "*.ngenius-payments.com"]
+}

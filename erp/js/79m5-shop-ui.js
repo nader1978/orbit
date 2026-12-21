@@ -246,7 +246,7 @@
   /* ---------- the inbox: what the website sent ---------- */
   let RUN = { busy: false, at: 0, msg: '', n: 0 };
   async function processInbox(manual) {
-    if (RUN.busy) return; RUN.busy = true; let done = 0;
+    if (RUN.busy) return; RUN.busy = true; let done = 0; const fresh = [];
     try {
       const ss = await shopSet(true); if (ss.missing) return; const set = ss.s;
       const stale = x => { const m = /^claim:.*:(\d+)$/.exec(x.error || ''); return m && Date.now() - Number(m[1]) > 600000; };
@@ -258,7 +258,7 @@
         const again = (await get('Shop_Inbox', null, true)).find(r => Number(r.id) === row.id); if (!again || again.error !== tag) continue;
         let err = '';
         try { const m = row.payload || {}, kind = row.kind || m.a || '';
-          if (kind === 'order') await takeOrder(m, set, await need());
+          if (kind === 'order') { await takeOrder(m, set, await need()); fresh.push({ no: m.no || row.ref, name: str((m.customer || {}).name), n: (m.cart || []).reduce((a, l) => a + (Number(l.q) || 0), 0), pay: m.pay || '' }); }
           else if (kind === 'proof') await takeProof(m, set, await need());
           else if (kind === 'cancel') await takeCancel(m, set, await need());
           else if (kind === 'paid') await takePaid(m, set, await need());
@@ -269,7 +269,7 @@
         await A().upd('Shop_Inbox', row.id, { Processed: err && !/already taken/i.test(err) ? '0' : '1', Error: err.slice(0, 250), ProcessedAt: iso() }); done++;
         if (b) b = null;   /* stock and orders changed */
       }
-      if (done) K.drop('Shop_Inbox', 'Shop_Orders');
+      if (done) K.drop('Shop_Inbox', 'Shop_Orders'); if (fresh.length) alertOwner(fresh);
       const bb = await bundle(true, {}); await housekeeping(bb.orders, set);
       if (window.MKT_UI) { try { const n = await MKT_UI.sync(set); if (n) done += 0; } catch (e) { console.warn('[marketplace]', e.message); } }
       RUN.n = done; RUN.at = Date.now(); RUN.msg = done ? done + ' new message(s) from the website' : '';
@@ -432,10 +432,31 @@
     return 'https://wa.me/' + o.phone + '?text=' + encodeURIComponent(lines.join('\n'));
   }
 
-  /* ---------- background: check the website every minute while a shop page is open ---------- */
+  /* ---------- 🔔 new-order alerts for the owner on this device (phone or computer) ---------- */
+  const ALK = (typeof LS_BASE !== 'undefined' ? LS_BASE : 'orbit') + '_shop_alerts';
+  const alertsOn = () => { try { return localStorage.getItem(ALK) === '1' && 'Notification' in window && Notification.permission === 'granted'; } catch (e) { return false; } };
+  async function alertReg() { if (!('serviceWorker' in navigator) || location.protocol === 'file:') return null; try { return await navigator.serviceWorker.register('orbit-alerts-sw.js', { scope: './' }); } catch (e) { console.warn('[shop] alerts', e.message); return null; } }
+  async function setAlerts(on) {
+    if (!on) { try { localStorage.removeItem(ALK); } catch (e) {} return false; }
+    if (!('Notification' in window)) throw new Error('This browser cannot show alerts. On iPhone: add ORBIT to the Home Screen first (Share → Add to Home Screen), open it from there and turn alerts on again.');
+    const p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission(); if (p !== 'granted') throw new Error('Alerts are blocked for this site — allow notifications in the browser settings');
+    try { localStorage.setItem(ALK, '1'); } catch (e) {} await alertReg(); startPoll(); return true;
+  }
+  function beep() { try { const C = window.AudioContext || window.webkitAudioContext, a = new C(), t = a.currentTime; [880, 1175].forEach((f, i) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(0.0001, t + i * 0.18); g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.18 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.18 + 0.16); o.start(t + i * 0.18); o.stop(t + i * 0.18 + 0.17); }); setTimeout(() => a.close(), 800); } catch (e) {} }
+  async function alertOwner(list) {
+    const title = list.length === 1 ? '🛒 New web order ' + list[0].no : '🛒 ' + list.length + ' new web orders', body = list.slice(0, 4).map(o => o.no + (o.name ? ' · ' + o.name : '') + (o.n ? ' · ' + o.n + ' item(s)' : '') + (o.pay ? ' · ' + o.pay.toUpperCase() : '')).join('\n');
+    toast(title, 'success'); if (!alertsOn()) return; beep(); try { navigator.vibrate && navigator.vibrate([120, 80, 120]); } catch (e) {}
+    const opt = { body, tag: 'orbit-shop-orders', renotify: true, icon: 'icons/orbit-192.png', badge: 'icons/orbit-192.png', data: { view: 'shop' } };
+    try { const r = await alertReg(); if (r && r.showNotification) { await (await navigator.serviceWorker.ready).showNotification(title, opt); return; } } catch (e) {}
+    try { const n = new Notification(title, opt); n.onclick = () => { window.focus(); openShop(); n.close(); }; } catch (e) {}
+  }
+  function openShop() { const el = document.querySelector('.nav-item[data-view="shop"]'); if (el) el.click(); }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.orbit === 'open') openShop(); });
+
+  /* ---------- background: check the website every minute while a shop page is open (every 2 minutes on any page when alerts are on) ---------- */
   let POLL = 0, PUBT = 0;
   function startPoll() {
-    if (POLL) return; const tick = () => { if (PAGES.includes(cur()) && document.visibilityState !== 'hidden') processInbox(false); };
+    if (POLL) return; const tick = () => { if ((PAGES.includes(cur()) && document.visibilityState !== 'hidden') || (alertsOn() && Date.now() - (RUN.at || 0) > 110000)) processInbox(false); };
     setTimeout(tick, 1500); POLL = setInterval(tick, 60000);
     PUBT = setInterval(() => { if (cur() === 'x_shop' && document.visibilityState !== 'hidden' && Date.now() - PUB.at > 15 * 60000) publish('timer'); }, 60000);
   }
@@ -490,6 +511,7 @@
     return move(o, 'released', set);
   }
 
-  window.SHOP_UI = { sourceOrders, supplierDone, mailPo, accounts, accMatch, accSetStatus, linkAccount, mailAccount, bundle, publish, processInbox, retake, pasteOrder, websiteFiles, waText, zip, ghCfg, ghSet, ghOn, ghTest, ghFlush, GH: () => GH, move, save, track, cancelOrder, receipt, refundEntry, deliveryNote, invoiceDraft, mailCustomer, flow, putFile, fileUrl, photo, shopSet, freeStock, customerFor, PUB: () => PUB, RUN: () => RUN,
+  if (alertsOn()) setTimeout(() => { try { startPoll(); } catch (e) {} }, 8000);
+  window.SHOP_UI = { alertsOn, setAlerts, alertOwner, sourceOrders, supplierDone, mailPo, accounts, accMatch, accSetStatus, linkAccount, mailAccount, bundle, publish, processInbox, retake, pasteOrder, websiteFiles, waText, zip, ghCfg, ghSet, ghOn, ghTest, ghFlush, GH: () => GH, move, save, track, cancelOrder, receipt, refundEntry, deliveryNote, invoiceDraft, mailCustomer, flow, putFile, fileUrl, photo, shopSet, freeStock, customerFor, PUB: () => PUB, RUN: () => RUN,
     h: { pill, payPill, emName, fq, tm, errs, warns, clear, users, uname, busy, needSetup, refresh, screen, b64ToBlob } };
 })();

@@ -36,7 +36,7 @@
      customer accounts (optional): SHOP_MAILBOX (the mailbox that sends the codes, e.g. shop@yourcompany.com — the app needs
        the Microsoft Graph application permission Mail.Send), SESSION_SECRET (secret, 32+ random characters)
    ============================================================ */
-const VERSION = '2.2.4';
+const VERSION = '2.3.0';
 let TOKEN = null, SITE = null, LISTS = {};
 const HITS = new Map();   /* simple per-address limit inside one Worker instance */
 
@@ -80,7 +80,9 @@ export default {
             delete b.s; if (acct) { const f = acct.f; b.acct = { id: acct.id, email: f.Email, phone: f.Phone, name: f.Title, cust: f.CustomerId || '' }; b.customer = Object.assign({}, b.customer, { email: f.Email, phone: f.Phone }); }
           } else delete b.s;
           const payload = JSON.stringify(b); if (payload.length > 60000) return json({ error: 'order too large' }, 413);
-          await inbox(env, { Title: no, Kind: a, Ref: no, Payload: payload }); return json({ ok: true });
+          await inbox(env, { Title: no, Kind: a, Ref: no, Payload: payload });
+          if (a === 'order' && env.SHOP_MAILBOX && String(env.ORDER_ALERTS || '').toLowerCase() !== 'off') { const p = orderAlert(env, no, b).catch(e => console.warn('order alert', e.message)); if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p; }
+          return json({ ok: true });
         }
         case 'proof': {
           if (!(await rl(env, ip + '|proof', 6))) return json({ error: 'Too many uploads — wait a minute' }, 429);
@@ -265,6 +267,20 @@ async function account(env, a, b) {
     return { ok: true, status: 'active', s: await newSession(env, fresh), me: profile(fresh) };
   }
   fail('unknown', 'unknown');
+}
+/* 🛒 the owner hears about each new order at once (phone mail app), even with ORBIT closed.
+   To: ORDER_ALERT_TO (comma-separated, a Cloudflare variable) or the shop mailbox itself. ORDER_ALERTS=off stops it. */
+async function orderAlert(env, no, b) {
+  const to = String(env.ORDER_ALERT_TO || env.SHOP_MAILBOX).split(/[,;\s]+/).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).slice(0, 5); if (!to.length) return;
+  const c = b.customer || {}, ad = b.address || {}, cart = (b.cart || []).slice(0, 40), n = cart.reduce((t, l) => t + (Number(l.q) || 0), 0);
+  const cur = String(b.cur || '').toUpperCase().slice(0, 3), total = Number(b.total) || 0, pay = String(b.pay || '').toUpperCase().slice(0, 10);
+  const subj = '🛒 New web order ' + no + (c.name ? ' · ' + String(c.name).slice(0, 60) : '') + (total ? ' · ' + (cur ? cur + ' ' : '') + total.toFixed(2) : '');
+  const html = `<div style="font:14px Segoe UI,Arial,sans-serif;color:#1f2937"><h2 style="margin:0 0 8px">🛒 New order ${esc(no)}</h2>
+    <p style="margin:0 0 10px">${esc(c.name || '')}${c.phone ? ' · ' + esc(c.phone) : ''}${ad.area ? ' · ' + esc(ad.area) : ''}${ad.emirate ? ' · ' + esc(ad.emirate) : ''}${ad.country && ad.country !== 'AE' ? ' · ' + esc(ad.country) : ''}</p>
+    <table cellpadding="6" style="border-collapse:collapse;border:1px solid #e5e7eb">${cart.map(l => `<tr><td style="border-bottom:1px solid #f1f5f9">${esc(l.c)}</td><td style="border-bottom:1px solid #f1f5f9;text-align:right">× ${esc(l.q)}</td></tr>`).join('')}</table>
+    <p style="margin:10px 0 0">${n} item(s)${pay ? ' · payment: ' + esc(pay) : ''}${total ? ' · total ' + esc(cur) + ' ' + total.toFixed(2) : ''}</p>
+    <p style="color:#64748b;font-size:12px">ORBIT takes the order in automatically (Online Shop). Open ORBIT to confirm and deliver it.</p></div>`;
+  await g(env, '/users/' + encodeURIComponent(env.SHOP_MAILBOX) + '/sendMail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { subject: subj.slice(0, 200), body: { contentType: 'HTML', content: html }, toRecipients: to.map(address => ({ emailAddress: { address } })), importance: 'high' }, saveToSentItems: false }) });
 }
 async function sendCode(env, cfg, row, email, purpose, dataHash, fields, lang, list) {
   list = list || 'Shop_Accounts';

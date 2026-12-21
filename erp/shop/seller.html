@@ -2,10 +2,13 @@
 <html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; object-src 'none'; manifest-src 'self' data:; worker-src 'self'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Sell with us</title>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -77,6 +80,7 @@ fieldset.sec legend i{font-style:normal;width:26px;height:26px;border-radius:8px
 <main id="app"><div class="panel">…</div></main>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="js/shop-core.js"></script>
+<script src="js/shop-app.js"></script>
 <script src="config.js"></script>
 <script>
 (function () {
@@ -124,6 +128,7 @@ fieldset.sec legend i{font-style:normal;width:26px;height:26px;border-radius:8px
         /* the GitHub copy can be older than ORBIT's last publish — the gateway serves the live one */
         if (API) { try { const r2 = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ a: 'catalog' }) }); if (r2.ok) { const live = await r2.json(); if (live && live.shop) cat = live; } } catch (e) {} } }
       SHOP = cat.shop || {}; } catch (e) { SHOP = {}; }
+    try { window.SHOPAPP && SHOPAPP.init({ kind: 'seller', shop: SHOP, lang: L }); } catch (e) {}
     if (SHOP.color) document.documentElement.style.setProperty('--c', SHOP.color); $('#shopName').textContent = (L === 'ar' && SHOP.ar ? SHOP.ar : SHOP.name || '') + ' · ' + t('title'); document.title = t('title') + ' · ' + (SHOP.name || '');
     if (SES) { await loadMe(); } render();
   }

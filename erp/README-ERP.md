@@ -32,6 +32,10 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 578 — “Get the app” on the shop
+- The shop shows **📱 Get the app** (a button on phones and a link at the bottom of every page): Google Play / App Store links when set, the Android app as a direct download (put on the shop by the GitHub build — secret SHOP_PAGES_TOKEN in the shop-app repository), and “Add to Home Screen” for iPhone until the App Store link exists.
+- 📱 Mobile app card: Google Play link and App Store link fields; Save also publishes the shop so the links appear.
+
 ## Build 577 — Mobile app: 🔑 Check token access
 - Online Shop → Settings → Connection → 📱 Mobile app → **🔑 Check token access** tests the GitHub token step by step (repository, Contents read/write, Actions, build workflow present) and says which permission is missing. GitHub errors now name the step that failed.
 

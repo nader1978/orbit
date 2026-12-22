@@ -18,6 +18,16 @@ Without store keys you get **test builds** (Actions → the latest run → Artif
 - `android-app` → `app-debug.apk` — install it on an Android phone to try the app.
 - `iphone-app` → a simulator build (iPhones only install apps through TestFlight / the App Store).
 
+## 1b · Download from your shop (Android, no store needed)
+Add the repository secret **`SHOP_PAGES_TOKEN`** = your GitHub token (the one in ORBIT, with Contents "Read and write"
+on the `shop` repository). After each build, GitHub copies the Android app to the shop website (`app/` folder) and the
+shop shows **“Get the app → Download the Android app”**. Customers allow "install from browser" once.
+The website repository is `shop`; for another name add the repository variable `SHOP_REPO`.
+iPhones cannot install apps from websites (Apple's rule): iPhone customers get the App Store link (when published) or
+"Add to Home Screen".
+Tip: until the Android key exists (step 2) the download is a test build; after the key is added, customers must
+uninstall the test build once before installing the signed one.
+
 ## 2 · Google Play
 1. Make a Google Play developer account (play.google.com/console, one-time USD 25, identity check takes a few days).
 2. GitHub → Actions → **Make the Android key** → Run workflow → type `NEW`. Download `android-key` from the run,

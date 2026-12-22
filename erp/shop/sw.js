@@ -2,7 +2,7 @@
    Pages, scripts and the catalogue: the newest from the internet first, the saved copy when offline.
    Product pictures: the saved copy first (they never change under the same name).
    Orders, sign-in and anything sent to the shop gateway (POST) are never saved or replayed. */
-const V = 'orbit-shop-576', PICS = 'orbit-shop-pics', MAXPICS = 400;
+const V = 'orbit-shop-578', PICS = 'orbit-shop-pics', MAXPICS = 400;
 const SHELL = ['./', 'index.html', 'seller.html', 'config.js', 'js/shop-core.js', 'js/shop-app.js', 'manifest.webmanifest', 'icons/app-192.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => Promise.all(SHELL.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting())); });
@@ -28,7 +28,8 @@ self.addEventListener('fetch', e => {
   const u = new URL(req.url); if (!/^https?:$/.test(u.protocol)) return;
   if (isPic(u)) return e.respondWith(picFirst(req).catch(() => caches.match(req)));
   if (u.origin !== self.location.origin) return;                     /* fonts, maps, payment pages: the browser handles them */
-  if (u.pathname.includes('/track/')) return;                        /* order tracking is always live */
+  if (u.pathname.includes('/track/')) return;
+  if (/\/app\/[^/]+\.(apk|json)$/.test(u.pathname)) return;      /* the Android app download: always fresh, never kept on the phone twice */                        /* order tracking is always live */
   e.respondWith(netFirst(req));
 });
 /* the page can ask the new version to take over at once */

@@ -32,6 +32,9 @@ This is ORBIT prepared for clients other than NFPC, with E-Invoicing and the new
 
 
 
+## Build 579 — Live exchange rates for the shop's countries
+- Online Shop → Settings → 🌍 Countries: each country's rate (1 local = ? your currency) is filled with today's market rate (ExchangeRate-API, backup currency-api — free, no key). Type another rate to use your own; “use live rate” switches back. Live rates follow the market each time Settings opens (press Save to keep them for the books); your own rates stay. An empty rate box is saved with the live rate.
+
 ## Build 578 — “Get the app” on the shop
 - The shop shows **📱 Get the app** (a button on phones and a link at the bottom of every page): Google Play / App Store links when set, the Android app as a direct download (put on the shop by the GitHub build — secret SHOP_PAGES_TOKEN in the shop-app repository), and “Add to Home Screen” for iPhone until the App Store link exists.
 - 📱 Mobile app card: Google Play link and App Store link fields; Save also publishes the shop so the links appear.
